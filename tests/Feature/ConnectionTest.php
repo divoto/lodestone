@@ -27,13 +27,6 @@ afterEach(function () {
     @unlink($this->file);
 });
 
-function needsExtension(): void
-{
-    if (! is_file((string) getenv('LODESTONE_EXTENSION_PATH'))) {
-        test()->markTestSkipped('Set LODESTONE_EXTENSION_PATH to run extension tests.');
-    }
-}
-
 it('leaves other sqlite connections alone, even with no binary', function () {
     config(['lodestone.extension_path' => '/missing/vector.so']);
 

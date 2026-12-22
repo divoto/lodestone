@@ -8,6 +8,8 @@ use Divoto\Lodestone\Connection\VectorConnections;
 use Divoto\Lodestone\Connection\VectorSqliteConnection;
 use Divoto\Lodestone\Connection\VectorSqliteConnector;
 use Divoto\Lodestone\Exceptions\ExtensionException;
+use Divoto\Lodestone\Registry\VectorColumn;
+use Divoto\Lodestone\Registry\VectorColumns;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Database\DatabaseManager;
 use PDO;
@@ -21,6 +23,7 @@ class Doctor
         private VectorConnections $connections,
         private DatabaseManager $db,
         private Repository $config,
+        private VectorColumns $columns,
     ) {}
 
     /**
@@ -47,7 +50,11 @@ class Doctor
         }
 
         foreach ($names as $name) {
-            $results[] = $this->checkConnection($name);
+            $results[] = $result = $this->checkConnection($name);
+
+            if ($result->passed) {
+                array_push($results, ...$this->checkColumns($name));
+            }
         }
 
         return $results;
@@ -98,6 +105,22 @@ class Doctor
                 return 'sqlite-vector '.$connection->scalar('select vector_version()');
             }, 'Check that the database file exists and that this user can read it. A new file must be opened once on a writable connection before it is used read-only.'),
         };
+    }
+
+    /** @return list<CheckResult> */
+    private function checkColumns(string $name): array
+    {
+        $pdo = $this->db->connection($name)->getPdo();
+
+        return array_map(fn (VectorColumn $column) => $this->check(
+            "Vector column [{$name}] {$column->table}.{$column->column}",
+            function () use ($pdo, $column) {
+                $this->columns->initialize($pdo, $column);
+
+                return "{$column->dimensions} dimensions, {$column->distance}";
+            },
+            'Rebuild the index, or restore the missing table or column with a migration.',
+        ), $this->columns->all($pdo));
     }
 
     /** @param  Closure(): string  $check */

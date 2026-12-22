@@ -3,10 +3,13 @@
 namespace Divoto\Lodestone\Connection;
 
 use Divoto\Lodestone\Exceptions\ExtensionException;
+use Divoto\Lodestone\Registry\VectorColumns;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Database\Connectors\SQLiteConnector;
 use PDO;
 use Pdo\Sqlite;
+use PDOException;
+use Psr\Log\LoggerInterface;
 use ReflectionClass;
 use Throwable;
 
@@ -16,6 +19,8 @@ class VectorSqliteConnector extends SQLiteConnector
         private VectorConnections $connections,
         private ExtensionLocator $locator,
         private Repository $config,
+        private VectorColumns $columns,
+        private LoggerInterface $log,
     ) {}
 
     /** @param  array<string, mixed>  $config */
@@ -26,6 +31,7 @@ class VectorSqliteConnector extends SQLiteConnector
         if ($this->connections->includes($config)) {
             $this->loadExtension($pdo, $this->locator->path());
             $this->configureMmap($pdo, $config);
+            $this->initializeColumns($pdo);
         }
 
         return $pdo;
@@ -69,6 +75,18 @@ class VectorSqliteConnector extends SQLiteConnector
         $statement = $pdo->query("select 1 from sqlite_master where name = '_sqliteai_vector'");
 
         return $statement !== false && $statement->fetchColumn() !== false;
+    }
+
+    /** One bad column must not lock you out of the database you need to repair. */
+    private function initializeColumns(PDO $pdo): void
+    {
+        foreach ($this->columns->all($pdo) as $column) {
+            try {
+                $this->columns->initialize($pdo, $column);
+            } catch (PDOException $e) {
+                $this->log->warning("Lodestone could not set up {$column->table}.{$column->column}: {$e->getMessage()}. Run: php artisan vector:doctor");
+            }
+        }
     }
 
     /** @param  array<string, mixed>  $config */
