@@ -4,7 +4,7 @@ return [
     // Connections that get vector support. Others are untouched.
     'connections' => ['vectors'],
 
-    // 'sqlite-vector' (default) or 'sqlite-vec'.
+    // The only engine so far.
     'engine' => env('LODESTONE_ENGINE', 'sqlite-vector'),
 
     // Path to the extension binary. Null = the path vector:install writes to.

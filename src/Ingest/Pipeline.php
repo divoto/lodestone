@@ -156,7 +156,7 @@ final class Pipeline
             $chunks = $this->chunks($group->all());
             $existing = $sink->existing(array_keys($chunks));
 
-            $this->compare(array_merge(...array_values($chunks)), $existing, $embedder, $sink, $result);
+            $this->compare(array_replace([], ...array_values($chunks)), $existing, $embedder, $sink, $result);
 
             if ($this->prune) {
                 foreach ($chunks as $parts) {

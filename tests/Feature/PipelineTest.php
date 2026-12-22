@@ -271,6 +271,19 @@ it('keeps numeric keys apart from their chunks', function () {
     expect(ingest(['1' => 'one. two', '10' => 'ten'], $this->embedder, fn ($pipeline) => $pipeline->chunk(new SentenceChunker))->skipped)->toBe(3);
 });
 
+it('keeps numeric keys with their own text', function () {
+    ingest(['1' => 'apple', '2' => 'bread', '7' => 'cheese'], $this->embedder);
+    $hashes = stored()->pluck('content_hash', 'content');
+
+    foreach ($hashes as $content => $hash) {
+        expect($hash)->toBe((new Record('any', $content))->hash($this->embedder->model()));
+    }
+
+    expect(stored()->orderBy('source_key')->pluck('content', 'source_key')->all())->toBe([1 => 'apple', 2 => 'bread', 7 => 'cheese'])
+        ->and(ingest(['1' => 'apple', '2' => 'bread', '7' => 'cheese'], $this->embedder)->skipped)->toBe(3)
+        ->and(ingest(['2' => 'bread', '7' => 'changed'], $this->embedder, fn ($pipeline) => $pipeline->prune()))->toMatchObject(['skipped' => 1, 'updated' => 1, 'pruned' => 1]);
+});
+
 it('stops at once when a precomputed embedding is missing', function () {
     ingest(['a' => 'apple'], PrecomputedEmbedder::make('fake', 8));
 })->throws(InvalidArgumentException::class, 'only takes precomputed');
