@@ -101,7 +101,6 @@ class VectorBuilder extends Builder
                 throw new LogicException('Searching by text needs the laravel/ai package. Install it, or pass the embedding as an array.');
             }
 
-            // @phpstan-ignore method.notFound (laravel/ai adds this method)
             $vector = (new Stringable($vector))->toEmbeddings(
                 provider: config('lodestone.embedder.provider'),
                 dimensions: config('lodestone.embedder.dimensions'),
