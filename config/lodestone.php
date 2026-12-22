@@ -14,6 +14,14 @@ return [
     // Defaults for new vector columns.
     'defaults' => ['type' => 'FLOAT32', 'distance' => 'COSINE'],
 
+    // The laravel/ai model for ingesting and for searching by text. Both must use the same one.
+    // Null = laravel/ai's own default.
+    'embedder' => [
+        'provider' => env('LODESTONE_EMBEDDER_PROVIDER'), // 'ollama', 'openai', ...
+        'model' => env('LODESTONE_EMBEDDER_MODEL'),
+        'dimensions' => null,
+    ],
+
     // Search strategy: 'full' (exact) or 'quantized' (falls back to full if not quantized).
     'search' => 'quantized',
     'quantize' => ['qtype' => 'INT8', 'max_memory' => '30MB'],

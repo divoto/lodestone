@@ -102,7 +102,12 @@ class VectorBuilder extends Builder
             }
 
             // @phpstan-ignore method.notFound (laravel/ai adds this method)
-            $vector = (new Stringable($vector))->toEmbeddings(cache: true);
+            $vector = (new Stringable($vector))->toEmbeddings(
+                provider: config('lodestone.embedder.provider'),
+                dimensions: config('lodestone.embedder.dimensions'),
+                model: config('lodestone.embedder.model'),
+                cache: true,
+            );
         }
 
         return $vector;

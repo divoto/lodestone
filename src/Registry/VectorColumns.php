@@ -92,6 +92,12 @@ class VectorColumns
         );
     }
 
+    /** Remember which model made the vectors. Vectors from two models cannot be compared. */
+    public function setEmbedder(PDO $pdo, VectorColumn $column, string $model): void
+    {
+        $this->run($pdo, 'update '.self::TABLE.' set embedder = ? where table_name = ? and column_name = ?', [$model, $column->table, $column->column]);
+    }
+
     public function forget(PDO $pdo, string $table, ?string $column = null): void
     {
         if ($this->exists($pdo)) {

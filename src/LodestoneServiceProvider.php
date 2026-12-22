@@ -8,6 +8,8 @@ use Divoto\Lodestone\Connection\VectorSqliteConnection;
 use Divoto\Lodestone\Connection\VectorSqliteConnector;
 use Divoto\Lodestone\Console\DoctorCommand;
 use Divoto\Lodestone\Console\InstallCommand;
+use Divoto\Lodestone\Ingest\Contracts\Embedder;
+use Divoto\Lodestone\Ingest\Embedders\LaravelAiEmbedder;
 use Illuminate\Database\Connection;
 use Illuminate\Database\SQLiteConnection;
 use Illuminate\Support\ServiceProvider;
@@ -22,6 +24,12 @@ class LodestoneServiceProvider extends ServiceProvider
 
         $this->app->bind('db.connector.sqlite', VectorSqliteConnector::class);
         $this->registerConnectionResolver();
+
+        $this->app->bind(Embedder::class, fn () => LaravelAiEmbedder::make(
+            config('lodestone.embedder.provider'),
+            config('lodestone.embedder.model'),
+            config('lodestone.embedder.dimensions'),
+        ));
     }
 
     public function boot(): void

@@ -171,9 +171,10 @@ it('follows table aliases, joined tables and prefixes', function () {
 });
 
 it('embeds text through laravel/ai, and says so when it is missing', function () {
+    Stringable::flushMacros();
     expect(fn () => docs()->whereVectorSimilarTo('embedding', 'going east'))->toThrow(LogicException::class, 'laravel/ai');
 
-    Stringable::macro('toEmbeddings', fn (bool $cache = false) => [1, 0]);
+    Stringable::macro('toEmbeddings', fn ($provider = null, $dimensions = null, $model = null, $cache = null) => [1, 0]);
 
     try {
         expect(docs()->whereVectorSimilarTo('embedding', 'going east')->first()->title)->toBe('east')
