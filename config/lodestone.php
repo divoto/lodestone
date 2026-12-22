@@ -19,6 +19,10 @@ return [
     'quantize' => ['qtype' => 'INT8', 'max_memory' => '30MB'],
     'preload' => false, // true for Octane / long-running workers
 
+    // Bytes of the database file SQLite may memory-map on vector connections. Makes scans faster
+    // and uses address space, not RAM. 0 = leave SQLite's default. SQLite caps this near 2 GB.
+    'mmap_size' => 2147418112,
+
     // Index definitions, keyed by name.
     'indexes' => [],
 ];

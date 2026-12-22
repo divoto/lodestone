@@ -2,13 +2,26 @@
 
 namespace Divoto\Lodestone;
 
+use Closure;
+use Divoto\Lodestone\Connection\VectorConnections;
+use Divoto\Lodestone\Connection\VectorSqliteConnection;
+use Divoto\Lodestone\Connection\VectorSqliteConnector;
+use Divoto\Lodestone\Console\DoctorCommand;
+use Divoto\Lodestone\Console\InstallCommand;
+use Illuminate\Database\Connection;
+use Illuminate\Database\SQLiteConnection;
 use Illuminate\Support\ServiceProvider;
 
 class LodestoneServiceProvider extends ServiceProvider
 {
+    private static ?Closure $resolver = null;
+
     public function register(): void
     {
         $this->mergeConfigFrom(__DIR__.'/../config/lodestone.php', 'lodestone');
+
+        $this->app->bind('db.connector.sqlite', VectorSqliteConnector::class);
+        $this->registerConnectionResolver();
     }
 
     public function boot(): void
@@ -17,6 +30,28 @@ class LodestoneServiceProvider extends ServiceProvider
             $this->publishes([
                 __DIR__.'/../config/lodestone.php' => config_path('lodestone.php'),
             ], 'lodestone-config');
+
+            $this->commands([DoctorCommand::class, InstallCommand::class]);
         }
+    }
+
+    /** Resolvers are static, so keep any other package's and never wrap our own twice. */
+    private function registerConnectionResolver(): void
+    {
+        $previous = Connection::getResolver('sqlite');
+
+        if ($previous !== null && $previous === self::$resolver) {
+            return;
+        }
+
+        Connection::resolverFor('sqlite', self::$resolver = static function ($pdo, $database, $prefix, $config) use ($previous) {
+            if (app(VectorConnections::class)->includes($config)) {
+                return new VectorSqliteConnection($pdo, $database, $prefix, $config);
+            }
+
+            return $previous
+                ? $previous($pdo, $database, $prefix, $config)
+                : new SQLiteConnection($pdo, $database, $prefix, $config);
+        });
     }
 }

@@ -7,8 +7,10 @@
     "require": {
         "php": "^8.4",
         "ext-pdo_sqlite": "*",
+        "ext-zlib": "*",
         "illuminate/console": "^13.0",
         "illuminate/database": "^13.0",
+        "illuminate/http": "^13.0",
         "illuminate/support": "^13.0"
     },
     "require-dev": {
