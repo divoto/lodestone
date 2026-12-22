@@ -11,6 +11,7 @@ final readonly class VectorColumn
         public int $dimensions,
         public string $type = 'FLOAT32',
         public string $distance = 'COSINE',
+        public bool $quantized = false,
     ) {}
 
     public function options(): string

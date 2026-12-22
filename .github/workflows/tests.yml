@@ -13,10 +13,16 @@ jobs:
           - { os: ubuntu-latest, php: '8.4', platform: linux-x86_64, sha: c83c25788d86422f31939da9438d98ad4cdc14b44ed98cfa27de09e2cc1d34c5 }
           - { os: ubuntu-latest, php: '8.5', platform: linux-x86_64, sha: c83c25788d86422f31939da9438d98ad4cdc14b44ed98cfa27de09e2cc1d34c5 }
           - { os: ubuntu-24.04-arm, php: '8.4', platform: linux-arm64, sha: bebb5af55f7431ba8c83c12e851bebca82a25e3b5083cda75f8a7f1ae9287a02 }
+    services:
+      pgvector:
+        image: pgvector/pgvector:pg17
+        env: { POSTGRES_PASSWORD: secret }
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
-        with: { php-version: '${{ matrix.php }}', extensions: pdo_sqlite, coverage: none }
+        with: { php-version: '${{ matrix.php }}', extensions: 'pdo_sqlite, pdo_pgsql', coverage: none }
       - run: composer update --no-interaction --prefer-dist
       - name: Fetch sqlite-vector
         run: |
@@ -25,6 +31,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/vector" && tar xzf vector.tar.gz -C "$RUNNER_TEMP/vector"
           echo "LODESTONE_EXTENSION_PATH=$RUNNER_TEMP/vector/vector.so" >> "$GITHUB_ENV"
       - run: vendor/bin/pest
+        env: { LODESTONE_PGVECTOR_URL: 'pgsql://postgres:secret@127.0.0.1:5432/postgres' }
   quality:
     runs-on: ubuntu-latest
     steps:

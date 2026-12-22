@@ -18,10 +18,24 @@ class VectorSqliteBuilder extends SQLiteBuilder
 {
     protected function build(Blueprint $blueprint)
     {
+        if (! $this->connection->pretending()) {
+            $this->releaseDroppedColumns($blueprint);
+        }
+
         parent::build($blueprint);
 
         if (! $this->connection->pretending()) {
             $this->syncVectorColumns($blueprint);
+        }
+    }
+
+    /** SQLite refuses to drop a column that a trigger still mentions. */
+    private function releaseDroppedColumns(Blueprint $blueprint): void
+    {
+        foreach ($blueprint->getCommands() as $command) {
+            foreach ($command->get('name') === 'dropColumn' ? $command->get('columns') : [] as $column) {
+                $this->registry()->clearQuantization($this->connection->getPdo(), $this->realName($blueprint->getTable()), $column);
+            }
         }
     }
 

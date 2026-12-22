@@ -4,3 +4,6 @@ parameters:
     level: 6
     paths: [src, config]
     configDirectories: [config]
+    ignoreErrors:
+        - identifier: trait.unused # used by the application's models
+          path: src/Concerns/HasVectorSearch.php

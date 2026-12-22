@@ -21,9 +21,47 @@ class VectorColumns
         }
 
         return array_map(
-            fn (array $row) => new VectorColumn($row['table_name'], $row['column_name'], (int) $row['dimensions'], $row['type'], $row['distance']),
+            fn (array $row) => new VectorColumn($row['table_name'], $row['column_name'], (int) $row['dimensions'], $row['type'], $row['distance'], $row['quantized_at'] !== null),
             $this->run($pdo, 'select * from '.self::TABLE.' order by table_name, column_name'),
         );
+    }
+
+    public function find(PDO $pdo, string $table, string $column): ?VectorColumn
+    {
+        return array_find($this->all($pdo), fn (VectorColumn $known) => $known->table === $table && $known->column === $column);
+    }
+
+    /**
+     * Build the quantized copy that fast scans read.
+     *
+     * The copy does not follow later writes, so triggers mark it unused as soon as a
+     * vector changes. Searches then fall back to a full scan instead of missing rows.
+     */
+    public function quantize(PDO $pdo, VectorColumn $column, string $type = 'INT8', string $maxMemory = '30MB'): int
+    {
+        $this->clearQuantization($pdo, $column->table, $column->column);
+
+        $rows = (int) $this->run($pdo, 'select vector_quantize(?, ?, ?) as total', [
+            $column->table, $column->column, "qtype={$type},max_memory={$maxMemory}",
+        ])[0]['total'];
+
+        if ($rows === 0) {
+            return 0;
+        }
+
+        [$table, $name] = [$this->quoteName($column->table), $this->quoteName($column->column)];
+        $changed = "when old.{$name} is not new.{$name} or old.rowid is not new.rowid";
+
+        foreach (['insert' => '', 'update' => $changed, 'delete' => ''] as $event => $when) {
+            $pdo->exec("create trigger {$this->triggerName($column->table, $column->column, $event)} after {$event} on {$table} {$when} begin
+                update ".self::TABLE." set quantized_at = null
+                where table_name = {$pdo->quote($column->table)} and column_name = {$pdo->quote($column->column)} and quantized_at is not null;
+            end");
+        }
+
+        $this->run($pdo, 'update '.self::TABLE." set quantized_at = datetime('now') where table_name = ? and column_name = ?", [$column->table, $column->column]);
+
+        return $rows;
     }
 
     /** sqlite-vector needs this once per column on every connection. */
@@ -85,18 +123,34 @@ class VectorColumns
             return;
         }
 
-        $where = ' where table_name = ?1 and column_name = coalesce(?2, column_name) and quantized_at is not null';
+        $where = ' where table_name = ?1 and column_name = coalesce(?2, column_name)';
 
-        foreach ($this->run($pdo, 'select column_name from '.self::TABLE.$where, [$table, $column]) as $row) {
-            $this->run($pdo, 'select vector_quantize_cleanup(?, ?)', [$table, $row['column_name']]);
+        foreach ($this->run($pdo, 'select column_name from '.self::TABLE.$where, [$table, $column]) as ['column_name' => $name]) {
+            foreach (['insert', 'update', 'delete'] as $event) {
+                $pdo->exec("drop trigger if exists {$this->triggerName($table, $name, $event)}");
+            }
+
+            if ($this->exists($pdo, "vector0_{$table}_{$name}")) {
+                $this->run($pdo, 'select vector_quantize_cleanup(?, ?)', [$table, $name]);
+            }
         }
 
         $this->run($pdo, 'update '.self::TABLE.' set quantized_at = null'.$where, [$table, $column]);
     }
 
-    private function exists(PDO $pdo): bool
+    private function triggerName(string $table, string $column, string $event): string
     {
-        return $this->run($pdo, "select 1 from sqlite_master where type = 'table' and name = ?", [self::TABLE]) !== [];
+        return $this->quoteName("lodestone_{$table}_{$column}_{$event}");
+    }
+
+    private function quoteName(string $name): string
+    {
+        return '"'.str_replace('"', '""', $name).'"';
+    }
+
+    private function exists(PDO $pdo, string $table = self::TABLE): bool
+    {
+        return $this->run($pdo, "select 1 from sqlite_master where type = 'table' and name = ?", [$table]) !== [];
     }
 
     /**

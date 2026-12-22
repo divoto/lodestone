@@ -26,8 +26,8 @@ function insertVector(string $table, int $dimensions): void
 
 function quantize(string $table): void
 {
-    DB::connection('vectors')->select("select vector_quantize('{$table}', 'embedding', 'qtype=INT8')");
-    DB::connection('vectors')->update("update vector_meta set quantized_at = '2026-12-22' where table_name = ?", [$table]);
+    $pdo = DB::connection('vectors')->getPdo();
+    app(VectorColumns::class)->quantize($pdo, app(VectorColumns::class)->find($pdo, $table, 'embedding'));
 }
 
 beforeEach(function () {
@@ -116,6 +116,16 @@ it('follows renamed and dropped tables and clears their quantized data', functio
 
     expect(meta())->toBe([])
         ->and(array_column($this->schema->getTables(), 'name'))->toEqualCanonicalizing(['_sqliteai_vector', 'vector_meta']);
+});
+
+it('drops a quantized column', function () {
+    ($this->docs)();
+    insertVector('docs', 3);
+    quantize('docs');
+
+    $this->schema->table('docs', fn (Blueprint $table) => $table->dropColumn('embedding'));
+
+    expect(meta())->toBe([])->and($this->schema->hasTable('vector0_docs_embedding'))->toBeFalse();
 });
 
 it('keeps vectors when another column change rebuilds the table', function () {
