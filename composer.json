@@ -1,0 +1,35 @@
+{
+    "name": "divoto/lodestone",
+    "description": "Laravel's native vector query methods on SQLite, with a universal ingestion pipeline.",
+    "type": "library",
+    "license": "MIT",
+    "keywords": ["laravel", "sqlite", "vector", "embeddings", "semantic-search"],
+    "require": {
+        "php": "^8.4",
+        "ext-pdo_sqlite": "*",
+        "illuminate/console": "^13.0",
+        "illuminate/database": "^13.0",
+        "illuminate/support": "^13.0"
+    },
+    "require-dev": {
+        "larastan/larastan": "^3.0",
+        "laravel/pint": "^1.0",
+        "orchestra/testbench": "^11.0",
+        "pestphp/pest": "^4.0 || ^5.0"
+    },
+    "suggest": {
+        "codewithkyrian/transformers": "In-process embeddings, fully offline",
+        "laravel/ai": "Embeddings through any provider, including Ollama",
+        "smalot/pdfparser": "Ingest PDF files"
+    },
+    "autoload": { "psr-4": { "Divoto\\Lodestone\\": "src/" } },
+    "autoload-dev": { "psr-4": { "Divoto\\Lodestone\\Tests\\": "tests/" } },
+    "extra": { "laravel": { "providers": ["Divoto\\Lodestone\\LodestoneServiceProvider"] } },
+    "scripts": {
+        "test": "pest",
+        "analyse": "phpstan analyse --memory-limit=1G",
+        "lint": "pint --test"
+    },
+    "config": { "sort-packages": true, "allow-plugins": { "pestphp/pest-plugin": true } },
+    "minimum-stability": "stable"
+}

@@ -1,0 +1,36 @@
+name: tests
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+jobs:
+  tests:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, php: '8.4', platform: linux-x86_64, sha: c83c25788d86422f31939da9438d98ad4cdc14b44ed98cfa27de09e2cc1d34c5 }
+          - { os: ubuntu-latest, php: '8.5', platform: linux-x86_64, sha: c83c25788d86422f31939da9438d98ad4cdc14b44ed98cfa27de09e2cc1d34c5 }
+          - { os: ubuntu-24.04-arm, php: '8.4', platform: linux-arm64, sha: bebb5af55f7431ba8c83c12e851bebca82a25e3b5083cda75f8a7f1ae9287a02 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '${{ matrix.php }}', extensions: pdo_sqlite, coverage: none }
+      - run: composer update --no-interaction --prefer-dist
+      - name: Fetch sqlite-vector
+        run: |
+          curl -sSfL -o vector.tar.gz "https://github.com/sqliteai/sqlite-vector/releases/download/1.2.0/vector-${{ matrix.platform }}-1.2.0.tar.gz"
+          echo "${{ matrix.sha }}  vector.tar.gz" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/vector" && tar xzf vector.tar.gz -C "$RUNNER_TEMP/vector"
+          echo "LODESTONE_EXTENSION_PATH=$RUNNER_TEMP/vector/vector.so" >> "$GITHUB_ENV"
+      - run: vendor/bin/pest
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.4', extensions: pdo_sqlite, coverage: none }
+      - run: composer update --no-interaction --prefer-dist
+      - run: composer lint
+      - run: composer analyse
