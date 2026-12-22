@@ -190,6 +190,7 @@ it('wipes a memory-mapped file safely while another connection reads it', functi
     config(['database.connections.reader' => config('database.connections.vectors'), 'lodestone.connections' => ['vectors', 'reader']]);
     $reads = $database === 'file';
     $reads && DB::connection('reader')->table('docs')->get();
+    $reader = $reads ? DB::connection('reader')->getPdo() : null;
 
     $schema->dropAllTables();
 
@@ -199,7 +200,8 @@ it('wipes a memory-mapped file safely while another connection reads it', functi
     quantize('docs');
 
     expect(scanCount('docs', 4, fn: 'vector_quantize_scan'))->toBe(1);
-    $reads && expect(DB::connection('reader')->table('docs')->count())->toBe(100);
+    $reads && expect((int) $reader->query('select count(*) from docs')->fetchColumn())->toBe(100) // the old handle
+        ->and(DB::connection('reader')->table('docs')->count())->toBe(1); // the connection moves on
     DB::purge('reader');
 })->with(['file', ':memory:']);
 

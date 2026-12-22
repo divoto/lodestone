@@ -1,16 +1,11 @@
 <?php
 
 use Divoto\Lodestone\Casts\AsVector;
-use Divoto\Lodestone\Index\VectorIndex;
-use Divoto\Lodestone\Ingest\Chunkers\FixedSizeChunker;
-use Divoto\Lodestone\Ingest\Contracts\Chunker;
-use Divoto\Lodestone\Ingest\Contracts\Embedder;
-use Divoto\Lodestone\Ingest\Contracts\Source;
-use Divoto\Lodestone\Ingest\Embedders\CallbackEmbedder;
 use Divoto\Lodestone\Ingest\Record;
 use Divoto\Lodestone\Ingest\Sinks\EloquentModel;
 use Divoto\Lodestone\Ingest\Sources\CallbackSource;
 use Divoto\Lodestone\Lodestone;
+use Divoto\Lodestone\Tests\Fixtures\HelpIndex;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Schema\Blueprint;
@@ -27,32 +22,6 @@ class Guide extends Model
     protected $guarded = [];
 
     protected $casts = ['embedding' => AsVector::class, 'metadata' => 'array'];
-}
-
-class HelpIndex extends VectorIndex
-{
-    public static array $contents = [];
-
-    public static string $model = 'test:length';
-
-    public function source(): Source
-    {
-        return CallbackSource::make(function () {
-            foreach (self::$contents as $key => $content) {
-                yield new Record($key, $content);
-            }
-        });
-    }
-
-    public function chunker(): Chunker
-    {
-        return new FixedSizeChunker(50, 0);
-    }
-
-    public function embedder(): Embedder
-    {
-        return CallbackEmbedder::make(static fn (array $texts) => array_map(static fn (string $text) => str_contains($text, 'fail') ? throw new RuntimeException('no') : [strlen($text), 1], $texts), self::$model, 2);
-    }
 }
 
 beforeEach(function () {

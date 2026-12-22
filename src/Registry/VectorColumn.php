@@ -13,6 +13,7 @@ final readonly class VectorColumn
         public string $distance = 'COSINE',
         public bool $quantized = false,
         public ?string $embedder = null,
+        public ?string $quantizedAt = null,
     ) {}
 
     public function options(): string

@@ -6,9 +6,13 @@ use Closure;
 use Divoto\Lodestone\Connection\VectorConnections;
 use Divoto\Lodestone\Connection\VectorSqliteConnection;
 use Divoto\Lodestone\Connection\VectorSqliteConnector;
+use Divoto\Lodestone\Console\BuildCommand;
 use Divoto\Lodestone\Console\DoctorCommand;
 use Divoto\Lodestone\Console\IngestCommand;
 use Divoto\Lodestone\Console\InstallCommand;
+use Divoto\Lodestone\Console\QuantizeCommand;
+use Divoto\Lodestone\Console\StatusCommand;
+use Divoto\Lodestone\Console\SwapCommand;
 use Divoto\Lodestone\Ingest\Contracts\Embedder;
 use Divoto\Lodestone\Ingest\Embedders\LaravelAiEmbedder;
 use Illuminate\Database\Connection;
@@ -40,7 +44,15 @@ class LodestoneServiceProvider extends ServiceProvider
                 __DIR__.'/../config/lodestone.php' => config_path('lodestone.php'),
             ], 'lodestone-config');
 
-            $this->commands([DoctorCommand::class, IngestCommand::class, InstallCommand::class]);
+            $this->commands([
+                BuildCommand::class,
+                DoctorCommand::class,
+                IngestCommand::class,
+                InstallCommand::class,
+                QuantizeCommand::class,
+                StatusCommand::class,
+                SwapCommand::class,
+            ]);
         }
     }
 

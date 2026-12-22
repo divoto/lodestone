@@ -25,12 +25,15 @@ return [
     // Search strategy: 'full' (exact) or 'quantized' (falls back to full if not quantized).
     'search' => 'quantized',
     'quantize' => ['qtype' => 'INT8', 'max_memory' => '30MB'],
-    'preload' => false, // true for Octane / long-running workers
+
+    // Keep quantized data in memory, loaded by the first search of each connection. For Octane and
+    // other long-running workers. Under PHP-FPM every request would load it again.
+    'preload' => false,
 
     // Bytes of the database file SQLite may memory-map on vector connections. Makes scans faster
     // and uses address space, not RAM. 0 = leave SQLite's default. SQLite caps this near 2 GB.
     'mmap_size' => 2147418112,
 
-    // Index definitions: 'help' => App\VectorIndexes\HelpCentre::class, for vector:ingest help.
+    // Index definitions: 'help' => App\VectorIndexes\HelpCentre::class, for vector:build help.
     'indexes' => [],
 ];

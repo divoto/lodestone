@@ -2,6 +2,7 @@
 
 namespace Divoto\Lodestone\Query;
 
+use Divoto\Lodestone\Connection\VectorSqliteConnection;
 use Divoto\Lodestone\Registry\VectorColumn;
 use Divoto\Lodestone\Registry\VectorColumns;
 use Illuminate\Contracts\Database\Query\Expression;
@@ -50,6 +51,11 @@ class VectorQueryGrammar extends SQLiteGrammar
         $function = $column->quantized && config('lodestone.search') !== 'full'
             ? 'vector_quantize_scan'
             : 'vector_full_scan';
+
+        if ($function === 'vector_quantize_scan' && config('lodestone.preload') && $this->connection instanceof VectorSqliteConnection) {
+            $this->connection->preload($column);
+        }
+
         $limit = $this->nearestLimit($query, $scan);
         $k = $limit === null ? '' : ", {$limit}";
         $join = $this->needsMatch($query, $scan) ? 'inner join' : 'left join';

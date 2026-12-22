@@ -3,6 +3,7 @@
 namespace Divoto\Lodestone\Registry;
 
 use PDO;
+use Throwable;
 
 /**
  * The vector_meta table: which columns hold vectors, and how they are compared.
@@ -21,7 +22,7 @@ class VectorColumns
         }
 
         return array_map(
-            fn (array $row) => new VectorColumn($row['table_name'], $row['column_name'], (int) $row['dimensions'], $row['type'], $row['distance'], $row['quantized_at'] !== null, $row['embedder']),
+            fn (array $row) => new VectorColumn($row['table_name'], $row['column_name'], (int) $row['dimensions'], $row['type'], $row['distance'], $row['quantized_at'] !== null, $row['embedder'], $row['quantized_at']),
             $this->run($pdo, 'select * from '.self::TABLE.' order by table_name, column_name'),
         );
     }
@@ -49,7 +50,7 @@ class VectorColumns
             return 0;
         }
 
-        [$table, $name] = [$this->quoteName($column->table), $this->quoteName($column->column)];
+        [$table, $name] = [self::quoteName($column->table), self::quoteName($column->column)];
         $changed = "when old.{$name} is not new.{$name} or old.rowid is not new.rowid";
 
         foreach (['insert' => '', 'update' => $changed, 'delete' => ''] as $event => $when) {
@@ -59,9 +60,32 @@ class VectorColumns
             end");
         }
 
-        $this->run($pdo, 'update '.self::TABLE." set quantized_at = datetime('now') where table_name = ? and column_name = ?", [$column->table, $column->column]);
+        $this->run($pdo, 'update '.self::TABLE." set quantized_at = strftime('%Y-%m-%d %H:%M:%f', 'now') where table_name = ? and column_name = ?", [$column->table, $column->column]);
 
         return $rows;
+    }
+
+    /** Quantize a file that is in use. Others see the old data or the new, and no write slips in between. */
+    public function quantizeLive(PDO $pdo, VectorColumn $column, string $type = 'INT8', string $maxMemory = '30MB'): int
+    {
+        $pdo->exec('begin immediate');
+
+        try {
+            $rows = $this->quantize($pdo, $column, $type, $maxMemory);
+            $pdo->exec('commit');
+
+            return $rows;
+        } catch (Throwable $e) {
+            $pdo->exec('rollback');
+
+            throw $e;
+        }
+    }
+
+    /** Keep the quantized data in this connection's memory. */
+    public function preload(PDO $pdo, VectorColumn $column): void
+    {
+        $this->run($pdo, 'select vector_quantize_preload(?, ?)', [$column->table, $column->column]);
     }
 
     /** sqlite-vector needs this once per column on every connection. */
@@ -146,10 +170,10 @@ class VectorColumns
 
     private function triggerName(string $table, string $column, string $event): string
     {
-        return $this->quoteName("lodestone_{$table}_{$column}_{$event}");
+        return self::quoteName("lodestone_{$table}_{$column}_{$event}");
     }
 
-    private function quoteName(string $name): string
+    public static function quoteName(string $name): string
     {
         return '"'.str_replace('"', '""', $name).'"';
     }

@@ -9,6 +9,7 @@ use Divoto\Lodestone\Ingest\Contracts\Sink;
 use Divoto\Lodestone\Ingest\Contracts\Source;
 use Divoto\Lodestone\Ingest\Pipeline;
 use Divoto\Lodestone\Ingest\Sinks\DocumentsTable;
+use Illuminate\Database\Schema\Builder;
 
 /** Everything needed to fill one index, so a single command can do it. */
 abstract class VectorIndex
@@ -33,6 +34,11 @@ abstract class VectorIndex
     {
         return DocumentsTable::make($this->table, $this->connection);
     }
+
+    /**
+     * Create the index's own table in a new file. Only needed when sink() stores into your own model.
+     */
+    public function createTable(Builder $schema): void {}
 
     public function pipeline(): Pipeline
     {
