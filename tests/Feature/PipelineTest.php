@@ -4,6 +4,7 @@ use Divoto\Lodestone\Ingest\Contracts\Chunker;
 use Divoto\Lodestone\Ingest\Contracts\Embedder;
 use Divoto\Lodestone\Ingest\Embedders\CallbackEmbedder;
 use Divoto\Lodestone\Ingest\Embedders\LaravelAiEmbedder;
+use Divoto\Lodestone\Ingest\Embedders\PrecomputedEmbedder;
 use Divoto\Lodestone\Ingest\Events\BatchEmbedded;
 use Divoto\Lodestone\Ingest\Events\IngestFinished;
 use Divoto\Lodestone\Ingest\Events\IngestStarted;
@@ -257,6 +258,22 @@ it('can send its embedders to other processes', function () {
     expect($copy->embed(['four']))->toBe([[4]])->and($copy->model())->toBe('length')->and($copy->dimensions())->toBe(1)
         ->and(unserialize(serialize(LaravelAiEmbedder::make('ollama', 'some-model')))->model())->toBe('ollama:some-model');
 });
+
+it('does not mistake keys with a hash sign for chunks', function () {
+    ingest(['/docs' => 'page', '/docs#install' => 'section'], $this->embedder);
+    ingest(['/docs' => 'page changed'], $this->embedder);
+    expect(stored()->orderBy('source_key')->pluck('source_key')->all())->toBe(['/docs', '/docs#install']);
+});
+
+it('keeps numeric keys apart from their chunks', function () {
+    ingest(['1' => 'one. two', '10' => 'ten'], $this->embedder, fn ($pipeline) => $pipeline->chunk(new SentenceChunker));
+
+    expect(ingest(['1' => 'one. two', '10' => 'ten'], $this->embedder, fn ($pipeline) => $pipeline->chunk(new SentenceChunker))->skipped)->toBe(3);
+});
+
+it('stops at once when a precomputed embedding is missing', function () {
+    ingest(['a' => 'apple'], PrecomputedEmbedder::make('fake', 8));
+})->throws(InvalidArgumentException::class, 'only takes precomputed');
 
 it('rejects keys that look like chunks', function () {
     ingest(['page#3' => 'text'], $this->embedder);

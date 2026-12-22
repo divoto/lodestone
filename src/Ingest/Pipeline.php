@@ -7,12 +7,12 @@ use Divoto\Lodestone\Ingest\Contracts\Chunker;
 use Divoto\Lodestone\Ingest\Contracts\Embedder;
 use Divoto\Lodestone\Ingest\Contracts\Sink;
 use Divoto\Lodestone\Ingest\Contracts\Source;
-use Divoto\Lodestone\Ingest\Events\BatchEmbedded;
 use Divoto\Lodestone\Ingest\Events\IngestFinished;
 use Divoto\Lodestone\Ingest\Events\IngestStarted;
 use Divoto\Lodestone\Ingest\Sinks\DocumentsTable;
-use Divoto\Lodestone\Support\PackedVector;
+use Divoto\Lodestone\Ingest\Sinks\EloquentModel;
 use Generator;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\LazyCollection;
 use InvalidArgumentException;
 use RuntimeException;
@@ -40,6 +40,8 @@ final class Pipeline
     private bool $prune = false;
 
     private bool $dryRun = false;
+
+    private bool $queue = false;
 
     private int $failedFlushes = 0;
 
@@ -71,9 +73,10 @@ final class Pipeline
         return $this;
     }
 
-    public function into(Sink $sink): self
+    /** @param  Sink|class-string<Model>  $sink  A model class works when its columns have the usual names. */
+    public function into(Sink|string $sink): self
     {
-        $this->sink = $sink;
+        $this->sink = is_string($sink) ? EloquentModel::make($sink) : $sink;
 
         return $this;
     }
@@ -106,6 +109,14 @@ final class Pipeline
     public function prune(bool $prune = true): self
     {
         $this->prune = $prune;
+
+        return $this;
+    }
+
+    /** Embed in queued jobs, one per batch. The source is still read here. */
+    public function queue(bool $queue = true): self
+    {
+        $this->queue = $queue;
 
         return $this;
     }
@@ -209,7 +220,7 @@ final class Pipeline
 
             if ($stored?->hash !== $record->hash($embedder->model())) {
                 $this->pending[$key] = [$record, $stored === null];
-            } elseif ($stored->metadataJson !== $record->metadataJson()) {
+            } elseif (! $stored->hasMetadataOf($record)) {
                 $newMetadata[] = new Record($record->key, $record->content, $record->metadata, null, $record->updatedAt);
             } else {
                 $result->skipped++;
@@ -230,7 +241,7 @@ final class Pipeline
 
     private function flush(Embedder $embedder, Sink $sink, IngestResult $result): void
     {
-        $this->embedPending($embedder, $sink, $result);
+        $this->storePending($embedder, $sink, $result);
 
         if ($this->leftovers !== []) {
             $sink->delete(array_map(strval(...), array_keys($this->leftovers)));
@@ -238,7 +249,7 @@ final class Pipeline
         }
     }
 
-    private function embedPending(Embedder $embedder, Sink $sink, IngestResult $result): void
+    private function storePending(Embedder $embedder, Sink $sink, IngestResult $result): void
     {
         [$pending, $this->pending] = [$this->pending, []];
 
@@ -246,60 +257,31 @@ final class Pipeline
             return;
         }
 
-        $hashes = array_map(fn (array $item) => $item[0]->hash($embedder->model()), $pending);
-        $texts = [];
-
-        foreach ($pending as $key => [$record]) {
-            if ($record->embedding === null) {
-                $texts[$hashes[$key]] = $record->content;
-            }
-        }
-
-        // The same text elsewhere in the index already has its vector.
-        $vectors = $sink->embeddings(array_keys($texts));
-        $texts = array_diff_key($texts, $vectors, $this->counted);
-        $result->embedded += count($texts);
-        $result->estimatedTokens += (int) array_sum(array_map(fn (string $text) => ceil(mb_strlen($text) / 4), $texts));
+        $records = array_map(fn (array $item) => $item[0], $pending);
+        $isNew = array_map(fn (array $item) => $item[1], $pending);
+        $writer = new RecordWriter($embedder, $sink, $this->batch, $this->concurrency);
 
         if ($this->dryRun) {
+            $texts = array_diff_key($writer->plan($records)[2], $this->counted);
             $this->counted += array_fill_keys(array_keys($texts), true);
-            $new = count(array_filter($pending, fn (array $item) => $item[1]));
-            $result->added += $new;
-            $result->updated += count($pending) - $new;
+            $result->added += count(array_filter($isNew));
+            $result->updated += count($isNew) - count(array_filter($isNew));
+            $result->embedded += count($texts);
+            $result->countTokens($texts);
 
             return;
         }
 
-        [$embedded, $errors] = (new BatchEmbedder($embedder, $this->batch, $this->concurrency))->embed(array_values($texts));
-
-        foreach (array_keys($texts) as $index => $hash) {
-            if (isset($embedded[$index])) {
-                $vectors[$hash] = PackedVector::from($embedded[$index]);
-            }
-        }
-
-        $write = [];
-
-        foreach ($pending as $key => [$record, $isNew]) {
-            $vector = $record->embedding ?? $vectors[$hashes[$key]] ?? null;
-
-            if ($vector === null) {
-                $result->failed++;
-
-                continue;
+        if ($this->queue) {
+            foreach (array_chunk($records, $this->batch, preserve_keys: true) as $some) {
+                IngestRecords::dispatch($some, array_intersect_key($isNew, $some), $embedder, $sink, $this->batch);
+                $result->queued += count($some);
             }
 
-            $write[] = $record->withEmbedding($vector);
-            $isNew ? $result->added++ : $result->updated++;
+            return;
         }
 
-        $write === [] ?: $sink->write($write, $hashes);
-        $result->embedded -= count($errors);
-        $result->error = $errors === [] ? $result->error : (string) end($errors);
-
-        event(new BatchEmbedded(count($embedded), $result));
-
-        $this->failedFlushes = $errors !== [] && $embedded === [] ? $this->failedFlushes + 1 : 0;
+        $this->failedFlushes = $writer->write($records, $isNew, $result) ? 0 : $this->failedFlushes + 1;
 
         if ($this->failedFlushes >= self::MAX_FAILED_FLUSHES) {
             throw new RuntimeException("Embedding keeps failing, so the run stopped. What was stored is kept, and the next run continues from there. Last error: {$result->error}");

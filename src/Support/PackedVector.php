@@ -66,6 +66,18 @@ final readonly class PackedVector implements JsonSerializable, Stringable
         return $this->toArray();
     }
 
+    /** @return array{string} Queues store jobs as JSON, which cannot hold raw bytes. */
+    public function __serialize(): array
+    {
+        return [base64_encode($this->bytes)];
+    }
+
+    /** @param  array{string}  $data */
+    public function __unserialize(array $data): void
+    {
+        $this->bytes = (string) base64_decode($data[0], true);
+    }
+
     /** JSON, so query logs and error messages stay readable. */
     public function __toString(): string
     {

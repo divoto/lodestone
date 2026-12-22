@@ -21,7 +21,7 @@ class VectorColumns
         }
 
         return array_map(
-            fn (array $row) => new VectorColumn($row['table_name'], $row['column_name'], (int) $row['dimensions'], $row['type'], $row['distance'], $row['quantized_at'] !== null),
+            fn (array $row) => new VectorColumn($row['table_name'], $row['column_name'], (int) $row['dimensions'], $row['type'], $row['distance'], $row['quantized_at'] !== null, $row['embedder']),
             $this->run($pdo, 'select * from '.self::TABLE.' order by table_name, column_name'),
         );
     }

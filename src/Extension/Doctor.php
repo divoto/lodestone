@@ -8,6 +8,9 @@ use Divoto\Lodestone\Connection\VectorConnections;
 use Divoto\Lodestone\Connection\VectorSqliteConnection;
 use Divoto\Lodestone\Connection\VectorSqliteConnector;
 use Divoto\Lodestone\Exceptions\ExtensionException;
+use Divoto\Lodestone\Index\IndexRegistry;
+use Divoto\Lodestone\Ingest\Contracts\Embedder;
+use Divoto\Lodestone\Ingest\Embedders\LaravelAiEmbedder;
 use Divoto\Lodestone\Registry\VectorColumn;
 use Divoto\Lodestone\Registry\VectorColumns;
 use Illuminate\Contracts\Config\Repository;
@@ -24,6 +27,7 @@ class Doctor
         private DatabaseManager $db,
         private Repository $config,
         private VectorColumns $columns,
+        private IndexRegistry $indexes,
     ) {}
 
     /**
@@ -57,7 +61,7 @@ class Doctor
             }
         }
 
-        return $results;
+        return [...$results, ...($connection === null ? $this->checkIndexes() : [])];
     }
 
     /** @return list<array{string, Closure(): string, string}> */
@@ -121,6 +125,36 @@ class Doctor
             },
             'Rebuild the index, or restore the missing table or column with a migration.',
         ), $this->columns->all($pdo));
+    }
+
+    /**
+     * Vectors from different models cannot be compared, and nothing fails when you try.
+     *
+     * @return list<CheckResult>
+     */
+    private function checkIndexes(): array
+    {
+        return array_map(fn (string $name) => $this->check("Index [{$name}]", function () use ($name) {
+            $index = $this->indexes->get($name);
+            $connection = $this->db->connection($index->connection);
+            $stored = array_filter(
+                $this->columns->all($connection->getPdo()),
+                fn (VectorColumn $column) => $column->table === $connection->getTablePrefix().$index->table && $column->embedder !== null,
+            );
+            $embedder = $index->embedder();
+
+            foreach ($stored as $column) {
+                if ($column->embedder !== $embedder->model()) {
+                    throw new ExtensionException("Its vectors were made by {$column->embedder}, but it is now set to {$embedder->model()}.");
+                }
+            }
+
+            if ($embedder instanceof LaravelAiEmbedder && ($search = app(Embedder::class)->model()) !== $embedder->model()) {
+                throw new ExtensionException("It uses {$embedder->model()}, but text searches use {$search}.");
+            }
+
+            return $stored === [] ? 'not ingested yet' : $embedder->model();
+        }, 'Run vector:ingest again to re-embed, or set LODESTONE_EMBEDDER_PROVIDER and LODESTONE_EMBEDDER_MODEL to the model of the index.'), array_keys($this->indexes->all()));
     }
 
     /** @param  Closure(): string  $check */

@@ -31,6 +31,6 @@ return [
     // and uses address space, not RAM. 0 = leave SQLite's default. SQLite caps this near 2 GB.
     'mmap_size' => 2147418112,
 
-    // Index definitions, keyed by name.
+    // Index definitions: 'help' => App\VectorIndexes\HelpCentre::class, for vector:ingest help.
     'indexes' => [],
 ];

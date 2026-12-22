@@ -10,7 +10,10 @@
         "ext-zlib": "*",
         "illuminate/console": "^13.0",
         "illuminate/database": "^13.0",
+        "illuminate/bus": "^13.0",
+        "illuminate/filesystem": "^13.0",
         "illuminate/http": "^13.0",
+        "illuminate/queue": "^13.0",
         "illuminate/support": "^13.0",
         "laravel/serializable-closure": "^2.0"
     },

@@ -64,6 +64,10 @@ final readonly class BatchEmbedder
                 try {
                     $results += Concurrency::run($tasks, 600);
                 } catch (Throwable $e) {
+                    if ($e instanceof InvalidArgumentException) {
+                        throw $e;
+                    }
+
                     $results += array_fill_keys(array_keys($group), $e->getMessage());
                 }
             }
@@ -92,6 +96,8 @@ final readonly class BatchEmbedder
 
                 return $vectors;
             }, when: fn (Throwable $e) => ! $e instanceof InvalidArgumentException);
+        } catch (InvalidArgumentException $e) {
+            throw $e; // a mistake in the setup, which no other batch will survive either
         } catch (Throwable $e) {
             return $e->getMessage() ?: $e::class;
         }

@@ -16,6 +16,8 @@ use InvalidArgumentException;
 /** The package's own table. It is created on the first run. */
 final readonly class DocumentsTable implements Sink
 {
+    use FindsChunks;
+
     public function __construct(private string $table = 'documents', private ?string $connection = null) {}
 
     /** @param  string|null  $connection  Null = the first connection in config/lodestone.php. */
@@ -62,17 +64,14 @@ final readonly class DocumentsTable implements Sink
         $stored = [];
 
         foreach (array_chunk($keys, 200) as $some) {
-            $rows = $this->query()->whereIn('source_key', $some)
-                // "$" follows "#", so this range is every key that starts with "{key}#".
-                ->orWhere(function (Builder $query) use ($some) {
-                    foreach ($some as $key) {
-                        $query->orWhere(fn (Builder $query) => $query->where('source_key', '>=', "{$key}#")->where('source_key', '<', "{$key}$"));
-                    }
-                })
-                ->get(['source_key', 'content_hash', 'metadata']);
+            $query = $this->query();
+            $this->whereKeyOrChunk($query, 'source_key', $some, isSqlite: true);
+            $wanted = array_fill_keys($some, true);
 
-            foreach ($rows as $row) {
-                $stored[$row->source_key] = new StoredRecord($row->content_hash, $row->metadata ?? '[]');
+            foreach ($query->get(['source_key', 'content_hash', 'metadata']) as $row) {
+                if ($this->isKeyOrChunk($row->source_key, $wanted)) {
+                    $stored[$row->source_key] = new StoredRecord($row->content_hash, json_decode($row->metadata ?? '[]', true));
+                }
             }
         }
 
