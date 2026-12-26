@@ -4,6 +4,11 @@
     "type": "library",
     "license": "MIT",
     "keywords": ["laravel", "sqlite", "vector", "embeddings", "semantic-search"],
+    "homepage": "https://github.com/divoto/lodestone",
+    "support": {
+        "issues": "https://github.com/divoto/lodestone/issues",
+        "docs": "https://github.com/divoto/lodestone/tree/main/docs"
+    },
     "require": {
         "php": "^8.4",
         "ext-pdo_sqlite": "*",

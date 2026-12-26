@@ -139,259 +139,45 @@ FAIL sqlite-vector binary present: The sqlite-vector binary was not found at sto
      Fix: Run: php artisan vector:install (or correct LODESTONE_EXTENSION_PATH).
 ```
 
-## Searching
+## What else it does
 
-These are Laravel's own methods, on models and on the query builder. Pass a text, or a vector as an array. Texts need `laravel/ai`.
+**Keep it up to date without downtime.** A build works on a copy, embeds only what changed and is checked before it goes live. [More](docs/updating.md)
 
-```php
-Document::query()
-    ->where('metadata->lang', 'en')
-    ->whereVectorSimilarTo('embedding', 'refund', minSimilarity: 0.5)
-    ->limit(10)
-    ->get();
-
-DB::connection('vectors')->table('documents')
-    ->select('content')
-    ->selectVectorDistance('embedding', $vector, as: 'distance')
-    ->whereVectorDistanceLessThan('embedding', $vector, 0.4)
-    ->orderByVectorDistance('embedding', $vector)
-    ->limit(10)
-    ->get();
+```bash
+php artisan vector:build help --swap
+php artisan vector:swap help --rollback
 ```
 
-`HasVectorSearch` adds two shortcuts:
-
-```php
-Document::similarTo('refund', limit: 5)->get(); // each result has a "distance"
-$document->nearest(5);                          // documents like this one
-```
-
-Good to know:
-
-- **Set a limit, and avoid other filters where you can.** That is the fastest kind of search. Filters work, but take about twice as long.
-- **Distance is cosine distance:** 0 is the same, and similarity is 1 minus the distance. What counts as similar differs by model, so try a few values for `minSimilarity`.
-
-## Filling an index
-
-### Sources
-
-| Source | Reads |
-| --- | --- |
-| `FilesystemSource` | Text, Markdown, HTML and PDF files on a Laravel disk. PDF needs `smalot/pdfparser`. |
-| `EloquentSource` | Your models |
-| `DatabaseSource` | A query on any Laravel connection |
-| `CsvSource`, `JsonLinesSource` | A file, by path or on a disk |
-| `HttpSource` | A JSON API, page by page |
-| `CallbackSource` | Anything, from a function that returns or yields records |
-| `MultiSource` | Several of these together |
+**Fill it from anywhere.** Files, models, SQL, CSV, JSON, web APIs or your own code. [More](docs/indexes.md)
 
 ```php
 return new MultiSource([
     'docs' => FilesystemSource::make('help', '**/*.{md,pdf}'),
-    'posts' => EloquentSource::make(Post::class, fn (Post $post) => new Record((string) $post->id, $post->body, ['lang' => $post->lang])),
-    'faq' => CsvSource::make('faq.csv', key: 'id', content: ['question', 'answer'], metadata: ['lang']),
-    'api' => HttpSource::make('https://example.com/api/articles', key: 'id', content: 'body')->paginate('links.next'),
+    'faq' => CsvSource::make('faq.csv', key: 'id', content: ['question', 'answer']),
+    'posts' => EloquentSource::make(Post::class, fn (Post $post) => new Record((string) $post->id, $post->body)),
 ]);
 ```
 
-Every record has a key that stays the same between runs. That is how Lodestone knows what is new, changed or gone. Metadata is what you want to filter on later.
-
-### Splitting long texts
-
-Return one of these from `chunker()`: `NoChunker` (the default), `MarkdownChunker(maxSize: 1200)` or `FixedSizeChunker(size: 800, overlap: 100)`. Sizes are in characters.
-
-### Embedding
-
-By default the index uses the model from your `.env`, through [laravel/ai](https://laravel.com/docs/ai-sdk). Return something else from `embedder()` to change that:
-
-- `LaravelAiEmbedder::make('openai', 'text-embedding-3-small')`: any provider that laravel/ai supports.
-- `TransformersEmbedder::make()`: runs the model inside PHP. Needs `codewithkyrian/transformers`.
-- `PrecomputedEmbedder::make('my-model', 768)`: your records bring their own vectors.
-- `CallbackEmbedder::make($function, 'my-model', 768)`: your own code.
-
-Searching by text always uses the model from your `.env`. With the last three, pass a vector to your searches instead.
-
-### Into your own model
-
-By default records go into a `documents` table that Lodestone creates. Set `$table` in the index to change its name. To use a model of your own:
-
-```php
-class ArticleIndex extends VectorIndex
-{
-    public string $table = 'articles';
-
-    public function source(): Source
-    {
-        return JsonLinesSource::make('articles.jsonl', key: 'id', content: 'body');
-    }
-
-    public function sink(): Sink
-    {
-        return EloquentModel::make(Article::class, fn (Record $record) => ['body' => $record->content]);
-    }
-
-    public function createTable(Builder $schema): void
-    {
-        $schema->create($this->table, function (Blueprint $table) {
-            $table->id();
-            $table->string('source_key')->unique();
-            $table->string('content_hash', 64)->index();
-            $table->json('metadata')->nullable();
-            $table->text('body');
-            $table->vector('embedding', 768);
-            $table->timestamps();
-        });
-    }
-}
-```
-
-`source_key`, `content_hash`, `metadata` and `embedding` are required. The rest is yours.
-
-## Updating an index
-
-### Build and swap
-
-`vector:build` works on a copy of the live file, embeds what changed, removes what is gone, checks the result and makes it fast to search. `--swap` then puts it live in one step. Searches keep running, and long-running workers move to the new file by themselves.
-
-```bash
-php artisan vector:build help --swap      # run it from the scheduler, or on deploy
-php artisan vector:swap help --rollback   # back to the previous file
-```
-
-- A build that fails can be run again and continues where it stopped. The live file is not touched.
-- If the live file changed while you were building, the swap refuses, so nothing is lost.
-- If each deploy gets a new folder, keep the database file in a shared one.
-- To build on another machine, use `--output=vectors.sqlite`. Upload the file as `database/vectors.build.sqlite` and run `vector:swap help`. Add `--force` if that machine did not have a copy of the live file.
-
-### Update in place
-
-With a normal, writable connection you can also update the live file directly, for example during development. Create an empty `database/vectors.sqlite` first.
-
-```bash
-php artisan vector:ingest help --prune
-php artisan vector:quantize help
-```
-
-Searches are always correct, but slower after a change until you run `vector:quantize`.
-
-`vector:ingest --dry-run` shows what would be embedded, and about how many tokens, without doing it. Use it before a paid run.
-
-## A chat for your website
-
-A ready-made chat that searches one of your indexes and shows the closest pieces. It does not write answers of its own, so it needs no chat model and cannot make things up. Plain CSS and JavaScript, with nothing to build.
-
-It is off until you list the indexes it may search in `config/lodestone.php`:
-
-```php
-'chat' => [
-    'indexes' => ['help'],
-    'middleware' => ['web', 'throttle:30,1'], // add 'auth' for signed-in users only
-],
-```
-
-> Whoever gets past that middleware can read everything in those indexes, not only on the pages where you show the chat.
-
-Then put it in any Blade file:
+**Put a chat on your site.** It shows the closest pieces of an index, in the page or behind a button. It is off until you list an index for it. [More](docs/chat.md)
 
 ```blade
-{{-- In the page, where you want it --}}
-<x-lodestone::chat index="help" />
-
-{{-- A round + button at the bottom right that opens the chat --}}
 <x-lodestone::chat index="help" floating />
-
-{{-- The same, as a directive --}}
-@lodestoneChat('help', floating: true)
 ```
 
-| Option | |
-| --- | --- |
-| `floating` | A button in a corner instead of the chat itself |
-| `position` | Of the button: `bottom-right` (default) or `bottom-left` |
-| `title`, `welcome`, `placeholder` | Your own words |
-| `:examples="['How do I pay?']"` | Questions to start with |
-| `<x-slot:icon>` | Your own icon in the button |
-| The content of the tag | Your own welcome, as HTML |
+## Documentation
 
-### Styling
+- [Installation](docs/installation.md)
+- [Configuration](docs/configuration.md)
+- [Filling an index](docs/indexes.md)
+- [Searching](docs/searching.md)
+- [Keeping an index up to date](docs/updating.md)
+- [The chat](docs/chat.md)
+- [Commands](docs/commands.md)
+- [Problems and answers](docs/troubleshooting.md)
 
-Set any of these variables on the chat, or on anything above it such as `:root`:
+## Before version 1.0
 
-```css
-.my-chat {
-    --lodestone-chat-accent: #0f766e;
-    --lodestone-chat-radius: 4px;
-    --lodestone-chat-height: 40rem;
-}
-```
-
-```blade
-<x-lodestone::chat index="help" class="my-chat" />
-```
-
-There are also `-on-accent`, `-background`, `-surface`, `-text`, `-muted`, `-border` and `-font`, and for the button `-width`, `-offset` and `-z-index`. The colours follow the `color-scheme` of your page, so dark mode works if you set that. Every part has a class of its own, such as `.lodestone-chat__header`. To change the HTML too, run `php artisan vendor:publish --tag=lodestone-views`.
-
-### What it finds and shows
-
-These methods of your index are yours to change:
-
-```php
-// Only what this visitor may read.
-public function narrow(Builder $query): void
-{
-    $query->where('metadata->lang', app()->getLocale());
-}
-
-// The title, the text (Markdown) and a link. By default they come from the metadata: headings or title, and url.
-public function chatResult(object $row): ChatResult
-{
-    return new ChatResult($row->title, $row->body, route('articles.show', $row->id));
-}
-
-// Some models want to be told that a text is a question.
-public function embedQuestion(string $question): array
-{
-    return $this->embedder()->embed(["search_query: {$question}"])[0];
-}
-```
-
-`results` sets how many pieces are shown. Set `min_similarity` to hide weak matches; without it the closest pieces are shown even when none of them answers the question.
-
-## Commands
-
-| Command | What it does |
-| --- | --- |
-| `vector:install` | Download and check the sqlite-vector binary |
-| `vector:doctor` | Check the setup and say how to fix problems |
-| `vector:build {index}` | Build a new file: `--swap`, `--fresh`, `--output=`, `--batch=`, `--concurrency=` |
-| `vector:swap {index}` | Put a build live: `--rollback`, `--force` |
-| `vector:ingest {index}` | Update a writable index: `--prune`, `--queue`, `--dry-run`, `--limit=`, `--batch=`, `--concurrency=` |
-| `vector:quantize {index}` | Make searches fast again after an update in place |
-| `vector:status` | Size, model and state of every index: `--json` |
-
-Add `-v` to `vector:build` or `vector:ingest` to see progress.
-
-## Vector columns in your own migrations
-
-`$table->vector()` works on vector connections, so migrations written for pgvector run as they are:
-
-```php
-Schema::connection('vectors')->create('products', function (Blueprint $table) {
-    $table->id();
-    $table->string('name');
-    $table->vector('embedding', 768);
-});
-```
-
-- The database refuses vectors with the wrong number of dimensions.
-- With the query builder, wrap vectors when writing: `PackedVector::from($vector)`. Models with the cast do it for you.
-- List each connection that needs vectors under `connections` in `config/lodestone.php`. Others are left alone.
-
-> **Never copy a file over a live index** with `cp` or an upload. Searches that are running can crash. Use `vector:swap`, or upload under another name and rename it.
-
-## Octane and queue workers
-
-Set `preload` to `true` in `config/lodestone.php` to keep the search data in memory. Searches get 2 to 3 times faster on large indexes. Each worker uses about 1 byte per dimension per row: around 80 MB for 100,000 rows of 768 dimensions. Leave it off under PHP-FPM, where every request would load it again.
+Lodestone is new. Names and options may still change in a 0.x version, and the [changelog](CHANGELOG.md) will say so. The [upgrade advice of Composer](https://getcomposer.org/doc/articles/versions.md#caret-version-range-) applies: `^0.9` never installs 0.10. Tell us what is missing or unclear in the [issues](https://github.com/divoto/lodestone/issues).
 
 ## Benchmarks
 
@@ -409,8 +195,6 @@ The 10 nearest rows, through Laravel and including loading them. 768 dimensions,
 - The vectors are random. Embedding your query text comes on top.
 
 Run them on your own machine from a clone of this repository: `php benchmarks/run.php 10000 100000`.
-
-For exact results every time, set `search` to `full` in `config/lodestone.php`.
 
 ## Testing
 
