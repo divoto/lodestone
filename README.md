@@ -276,6 +276,87 @@ Searches are always correct, but slower after a change until you run `vector:qua
 
 `vector:ingest --dry-run` shows what would be embedded, and about how many tokens, without doing it. Use it before a paid run.
 
+## A chat for your website
+
+A ready-made chat that searches one of your indexes and shows the closest pieces. It does not write answers of its own, so it needs no chat model and cannot make things up. Plain CSS and JavaScript, with nothing to build.
+
+It is off until you list the indexes it may search in `config/lodestone.php`:
+
+```php
+'chat' => [
+    'indexes' => ['help'],
+    'middleware' => ['web', 'throttle:30,1'], // add 'auth' for signed-in users only
+],
+```
+
+> Whoever gets past that middleware can read everything in those indexes, not only on the pages where you show the chat.
+
+Then put it in any Blade file:
+
+```blade
+{{-- In the page, where you want it --}}
+<x-lodestone::chat index="help" />
+
+{{-- A round + button at the bottom left that opens the chat --}}
+<x-lodestone::chat index="help" floating />
+
+{{-- The same, as a directive --}}
+@lodestoneChat('help', floating: true)
+```
+
+| Option | |
+| --- | --- |
+| `floating` | A button in a corner instead of the chat itself |
+| `position` | Of the button: `bottom-left` (default) or `bottom-right` |
+| `title`, `welcome`, `placeholder` | Your own words |
+| `:examples="['How do I pay?']"` | Questions to start with |
+| `<x-slot:icon>` | Your own icon in the button |
+| The content of the tag | Your own welcome, as HTML |
+
+### Styling
+
+Set any of these variables on the chat, or on anything above it such as `:root`:
+
+```css
+.my-chat {
+    --lodestone-chat-accent: #0f766e;
+    --lodestone-chat-radius: 4px;
+    --lodestone-chat-height: 40rem;
+}
+```
+
+```blade
+<x-lodestone::chat index="help" class="my-chat" />
+```
+
+There are also `-on-accent`, `-background`, `-surface`, `-text`, `-muted`, `-border` and `-font`, and for the button `-width`, `-offset` and `-z-index`. The colours follow the `color-scheme` of your page, so dark mode works if you set that. Every part has a class of its own, such as `.lodestone-chat__header`. To change the HTML too, run `php artisan vendor:publish --tag=lodestone-views`.
+
+### What it finds and shows
+
+These methods of your index are yours to change:
+
+```php
+// Only what this visitor may read.
+public function narrow(Builder $query): void
+{
+    $query->where('metadata->lang', app()->getLocale());
+}
+
+// The title, the text (Markdown) and a link. By default they come from the metadata: headings or title, and url.
+public function chatResult(object $row): ChatResult
+{
+    return new ChatResult($row->title, $row->body, route('articles.show', $row->id));
+}
+
+// Some models want to be told that a text is a question.
+public function embedQuestion(string $question): array
+{
+    return $this->embedder()->embed(["search_query: {$question}"])[0];
+}
+```
+
+`results` sets how many pieces are shown. Set `min_similarity` to hide weak matches; without it the closest pieces are shown even when none of them answers the question.
+
 ## Commands
 
 | Command | What it does |

@@ -137,6 +137,16 @@ final readonly class EloquentModel implements Sink
         }
     }
 
+    /**
+     * The rows that the application itself would see, with the model's scopes.
+     *
+     * @return Builder<Model>
+     */
+    public function visible(): Builder
+    {
+        return $this->model::query();
+    }
+
     /** @return array{class-string<Model>, SerializableClosure|null, string, string|null} */
     public function __serialize(): array
     {

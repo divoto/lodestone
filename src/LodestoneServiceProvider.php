@@ -15,8 +15,10 @@ use Divoto\Lodestone\Console\StatusCommand;
 use Divoto\Lodestone\Console\SwapCommand;
 use Divoto\Lodestone\Ingest\Contracts\Embedder;
 use Divoto\Lodestone\Ingest\Embedders\LaravelAiEmbedder;
+use Divoto\Lodestone\View\Chat;
 use Illuminate\Database\Connection;
 use Illuminate\Database\SQLiteConnection;
+use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
 
 class LodestoneServiceProvider extends ServiceProvider
@@ -26,6 +28,9 @@ class LodestoneServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->mergeConfigFrom(__DIR__.'/../config/lodestone.php', 'lodestone');
+
+        // An application may set only some of these.
+        config(['lodestone.chat' => config('lodestone.chat', []) + (require __DIR__.'/../config/lodestone.php')['chat']]);
 
         $this->app->bind('db.connector.sqlite', VectorSqliteConnector::class);
         $this->registerConnectionResolver();
@@ -39,10 +44,21 @@ class LodestoneServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        $this->loadViewsFrom(__DIR__.'/../resources/views', 'lodestone');
+        Blade::componentNamespace('Divoto\\Lodestone\\View', 'lodestone');
+        Blade::directive('lodestoneChat', fn (string $options) => '<?php echo \\'.Chat::class."::show({$options}); ?>");
+
+        if (config('lodestone.chat.indexes') !== []) {
+            $this->loadRoutesFrom(__DIR__.'/../routes/chat.php');
+        }
+
         if ($this->app->runningInConsole()) {
             $this->publishes([
                 __DIR__.'/../config/lodestone.php' => config_path('lodestone.php'),
             ], 'lodestone-config');
+            $this->publishes([
+                __DIR__.'/../resources/views' => resource_path('views/vendor/lodestone'),
+            ], 'lodestone-views');
 
             $this->commands([
                 BuildCommand::class,

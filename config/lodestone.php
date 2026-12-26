@@ -36,4 +36,14 @@ return [
 
     // Index definitions: 'help' => App\VectorIndexes\HelpCentre::class, for vector:build help.
     'indexes' => [],
+
+    // The chat component: <x-lodestone::chat index="help" />. Off as long as no index is listed.
+    'chat' => [
+        // What visitors may search, by name. Everything in these indexes can be read by whoever gets past the middleware.
+        'indexes' => [],
+        'middleware' => ['web', 'throttle:30,1'], // Add 'auth' for signed-in users only.
+        'path' => 'lodestone-chat',
+        'results' => 3,
+        'min_similarity' => null, // From 0 to 1, for cosine distance. Hides weaker matches. What is weak depends on the model.
+    ],
 ];
