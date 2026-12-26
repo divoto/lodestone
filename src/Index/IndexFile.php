@@ -76,6 +76,8 @@ final readonly class IndexFile
             $this->open($this->live, writable: true)->query('pragma wal_checkpoint(truncate)')->fetchAll();
         }
 
+        $this->waitForNewFileTime();
+
         // Taken before the copy, so a write in between is noticed at the swap.
         $base = $this->fingerprint();
 
@@ -238,13 +240,35 @@ final readonly class IndexFile
 
         $header = (string) file_get_contents($this->live, length: 100);
 
-        // Bytes 24-27 count the writes and 40-43 the schema changes. In WAL mode they lag behind.
+        $wal = (int) @filesize("{$this->live}-wal");
+
+        // Bytes 24-27 count the writes and 40-43 the schema changes. In WAL mode they lag behind, so
+        // the file times count too. But not that of an empty "-wal" file: opening the file makes one.
         return implode('-', [
             filesize($this->live),
             bin2hex(substr($header, 24, 4)),
             bin2hex(substr($header, 40, 4)),
-            ...($this->usesWal() ? [filemtime($this->live), (int) @filesize("{$this->live}-wal"), (int) @filemtime("{$this->live}-wal")] : []),
+            ...($this->usesWal() ? [filemtime($this->live), $wal, $wal > 0 ? filemtime("{$this->live}-wal") : 0] : []),
         ]);
+    }
+
+    /**
+     * File times are in whole seconds, and in WAL mode they may be all that shows a write. So let the
+     * second of the last write pass, or another write in that same second would go unnoticed.
+     */
+    private function waitForNewFileTime(): void
+    {
+        if (! $this->usesWal()) {
+            return;
+        }
+
+        clearstatcache();
+        $written = max(filemtime($this->live), (int) @filemtime("{$this->live}-wal"));
+        $wait = $written + 1.05 - microtime(true); // the system's clock for files runs a little behind
+
+        if ($wait > 0) {
+            usleep((int) (min($wait, 1.05) * 1e6));
+        }
     }
 
     private function usesWal(): bool

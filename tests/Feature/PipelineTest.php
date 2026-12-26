@@ -1,5 +1,6 @@
 <?php
 
+use Divoto\Lodestone\Ingest\BatchEmbedder;
 use Divoto\Lodestone\Ingest\Contracts\Chunker;
 use Divoto\Lodestone\Ingest\Contracts\Embedder;
 use Divoto\Lodestone\Ingest\Embedders\CallbackEmbedder;
@@ -8,15 +9,18 @@ use Divoto\Lodestone\Ingest\Embedders\PrecomputedEmbedder;
 use Divoto\Lodestone\Ingest\Events\BatchEmbedded;
 use Divoto\Lodestone\Ingest\Events\IngestFinished;
 use Divoto\Lodestone\Ingest\Events\IngestStarted;
+use Divoto\Lodestone\Ingest\IngestRecords;
 use Divoto\Lodestone\Ingest\IngestResult;
 use Divoto\Lodestone\Ingest\Pipeline;
 use Divoto\Lodestone\Ingest\Record;
+use Divoto\Lodestone\Ingest\Sinks\DocumentsTable;
 use Divoto\Lodestone\Ingest\Sources\CallbackSource;
 use Divoto\Lodestone\Ingest\Sources\EloquentSource;
 use Divoto\Lodestone\Lodestone;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Concurrency;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Schema;
@@ -239,16 +243,64 @@ it('batches requests and announces progress', function () {
     Event::assertDispatched(IngestFinished::class, fn ($event) => $event->result->added === 5);
 });
 
+/** Runs the parallel work here, or fails it, and returns the files that carried the texts. */
+function inThisProcess(?Throwable $failure = null): ArrayObject
+{
+    $files = new ArrayObject;
+    Concurrency::shouldReceive('run')->andReturnUsing(function (array $tasks) use ($files, $failure) {
+        foreach ($tasks as $task) {
+            $files[] = $file = (new ReflectionFunction($task))->getStaticVariables()['file'];
+            expect(is_file($file))->toBeTrue();
+        }
+
+        return $failure === null ? array_map(fn (Closure $task) => $task(), $tasks) : throw $failure;
+    });
+
+    return $files;
+}
+
 it('gives the same result in parallel', function () {
-    config(['concurrency.default' => 'sync']);
     $texts = array_map(fn (int $i) => "text {$i}", range(1, 20));
     $embedder = CallbackEmbedder::make(fn (array $texts) => (new FakeEmbedder)->embed($texts), 'fake', 8);
-    $before = glob(sys_get_temp_dir().'/lodestone*');
+    $files = inThisProcess();
 
     expect(counts(ingest(array_combine($texts, $texts), $embedder, fn ($pipeline) => $pipeline->batch(3)->concurrency(4))))->toBe([20, 0, 0, 0, 0, 20])
         ->and(stored()->orderByVectorDistance('embedding', (new FakeEmbedder)->embed(['text 17'])[0])->limit(1)->value('content'))->toBe('text 17')
-        ->and(array_diff(glob(sys_get_temp_dir().'/lodestone*'), $before))->toBe([]);
+        ->and($files)->toHaveCount(7)
+        ->and(array_filter((array) $files, is_file(...)))->toBe([]);
 });
+
+it('works with the concurrency of Laravel', function () {
+    config(['concurrency.default' => 'sync']);
+
+    expect((new BatchEmbedder(new FakeEmbedder, 1, 2))->embed(['a', 'b', 'c']))->toEqual([(new FakeEmbedder)->embed(['a', 'b', 'c']), []]);
+});
+
+it('reports a batch whose process died', function () {
+    $files = inThisProcess(new RuntimeException('process died'));
+
+    expect((new BatchEmbedder(new FakeEmbedder, 1, 2))->embed(['a', 'b']))->toBe([[], ['process died', 'process died']])
+        ->and($files)->toHaveCount(2)
+        ->and(array_filter((array) $files, is_file(...)))->toBe([]);
+});
+
+it('stops for a mistake in the setup, and still cleans up', function () {
+    $files = inThisProcess(new InvalidArgumentException('wrong setup'));
+
+    expect(fn () => (new BatchEmbedder(new FakeEmbedder, 1, 2))->embed(['a', 'b']))->toThrow(InvalidArgumentException::class, 'wrong setup')
+        ->and(array_filter((array) $files, is_file(...)))->toBe([]);
+});
+
+it('does not accept fewer vectors than texts', function () {
+    $embedder = CallbackEmbedder::make(fn () => [[1.0, 2.0]], 'short', 2);
+
+    expect(BatchEmbedder::attempt($embedder, ['a', 'b']))->toBe('short returned 1 vectors for 2 texts.');
+});
+
+it('fails a queued batch whose texts could not be embedded, so it is tried again', function () {
+    $sink = DocumentsTable::make('documents', 'vectors');
+    (new IngestRecords(['a' => new Record('a', 'apple')], ['a' => true], new FakeEmbedder(failures: 1000), $sink, 1))->handle();
+})->throws(RuntimeException::class, '1 records could not be embedded: provider is down');
 
 it('can send its embedders to other processes', function () {
     $this->app->register(AiServiceProvider::class);

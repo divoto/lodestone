@@ -1,6 +1,14 @@
 <?php
 
 use Divoto\Lodestone\Index\IndexFile;
+use Divoto\Lodestone\Index\VectorIndex;
+use Divoto\Lodestone\Ingest\Chunkers\NoChunker;
+use Divoto\Lodestone\Ingest\Contracts\Embedder;
+use Divoto\Lodestone\Ingest\Contracts\Sink;
+use Divoto\Lodestone\Ingest\Contracts\Source;
+use Divoto\Lodestone\Ingest\Embedders\CallbackEmbedder;
+use Divoto\Lodestone\Ingest\Sinks\DocumentsTable;
+use Divoto\Lodestone\Ingest\Sources\CallbackSource;
 use Divoto\Lodestone\Registry\VectorColumn;
 use Divoto\Lodestone\Registry\VectorColumns;
 use Divoto\Lodestone\Tests\Fixtures\HelpIndex;
@@ -9,6 +17,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Sleep;
+use Laravel\Ai\AiServiceProvider;
 use Pdo\Sqlite;
 
 class NotesIndex extends HelpIndex
@@ -179,6 +188,32 @@ it('takes a live file out of WAL mode, or refuses while others have it open', fu
     expect(liveKeys())->toHaveCount(3)->and(DB::connection('vectors')->scalar('pragma integrity_check'))->toBe('ok');
 })->skip(PHP_OS_FAMILY === 'Windows');
 
+it('does not take opening a live file in WAL mode for a write', function () {
+    useDatabase($this->live, readOnly: false, extra: ['journal_mode' => 'wal']);
+    touch($this->live);
+    $this->artisan('vector:ingest help')->assertSuccessful();
+    $file = new IndexFile($this->live);
+    $file->startBuild();
+    DB::purge('vectors');
+
+    touch("{$this->live}-wal", time() + 5); // what opening it later leaves behind
+    expect($file->liveHasChanged($file->buildInfo()))->toBeFalse();
+})->skip(PHP_OS_FAMILY === 'Windows');
+
+it('notices a write to a live file in WAL mode right after the build began', function () {
+    useDatabase($this->live, readOnly: false, extra: ['journal_mode' => 'wal']);
+    touch($this->live);
+    $this->artisan('vector:ingest help')->assertSuccessful();
+    DB::purge('vectors');
+    $file = new IndexFile($this->live);
+    time_sleep_until(floor(microtime(true)) + 1.02); // the start of a second, so everything fits in it
+    (new Sqlite("sqlite:{$this->live}"))->exec("update documents set content = 'before' where source_key = 'a#0'");
+    $file->startBuild();
+
+    (new Sqlite("sqlite:{$this->live}"))->exec("update documents set content = 'edited' where source_key = 'a#0'");
+    expect($file->liveHasChanged($file->buildInfo()))->toBeTrue();
+})->skip(PHP_OS_FAMILY === 'Windows');
+
 it('allows one build at a time', function () {
     (new IndexFile($this->live))->lock(function () {
         $this->artisan('vector:build help')->expectsOutputToContain('Another build')->assertFailed();
@@ -250,4 +285,149 @@ it('leaves the live file alone when quantizing fails', function () {
     config(['lodestone.quantize.qtype' => 'NOPE']);
     $this->artisan('vector:build help --swap')->assertFailed();
     expect(liveKeys())->toHaveCount(3);
+});
+
+/** Without the right to write, which root always has. */
+function withoutWriting(string $path, Closure $work): void
+{
+    if (PHP_OS_FAMILY === 'Windows' || posix_geteuid() === 0) {
+        test()->markTestSkipped('File permissions do not stop this user.');
+    }
+
+    $mode = fileperms($path) & 0777;
+    chmod($path, $mode & 0555);
+
+    try {
+        $work();
+    } finally {
+        chmod($path, $mode);
+    }
+}
+
+it('only builds indexes that are in a file', function (string $database) {
+    new IndexFile($database);
+})->with([':memory:', 'file:x?mode=memory'])->throws(InvalidArgumentException::class, 'in a database file');
+
+it('starts over when a build file was cut off', function () {
+    $file = new IndexFile($this->live);
+    file_put_contents($file->build, str_repeat('not a database ', 100));
+    expect($file->buildInfo())->toBeNull();
+
+    $this->artisan('vector:build help --swap')->assertSuccessful();
+    expect(liveKeys())->toHaveCount(3);
+});
+
+it('keeps the build when it cannot be written elsewhere', function () {
+    $this->artisan("vector:build help --output={$this->folder}/missing/upload.sqlite")->expectsOutputToContain('The build is still at')->assertFailed();
+    expect(files())->toBe(['vectors.build.sqlite', 'vectors.sqlite.lock']);
+});
+
+it('leaves the live file alone when the folder cannot be written to', function () {
+    $this->artisan('vector:build help --swap')->assertSuccessful();
+    HelpIndex::$contents = ['new' => 'new'];
+    $this->artisan('vector:build help')->assertSuccessful();
+
+    withoutWriting($this->folder, fn () => $this->artisan('vector:swap help')->expectsOutputToContain('Cannot write beside')->assertFailed());
+    expect(liveKeys())->toHaveCount(3);
+    $this->artisan('vector:swap help')->assertSuccessful();
+    expect(liveKeys())->toBe(['new#0']);
+});
+
+it('swaps a live file it may not write to, unless changes are waiting beside it', function (string $suffix) {
+    $this->artisan('vector:build help --swap')->assertSuccessful();
+    HelpIndex::$contents = ['new' => 'new'];
+    $this->artisan('vector:build help')->assertSuccessful();
+
+    withoutWriting($this->live, function () use ($suffix) {
+        file_put_contents($this->live.$suffix, 'changes');
+        expect(fn () => (new IndexFile($this->live))->swap(force: true))->toThrow(RuntimeException::class, "{$suffix} holds unsaved changes");
+        unlink($this->live.$suffix);
+        (new IndexFile($this->live))->swap();
+    });
+    DB::purge('vectors');
+    expect(liveKeys())->toBe(['new#0']);
+})->with(['-wal', '-journal']);
+
+it('replaces a file that holds other tables only when nothing in it changed', function () {
+    $live = new Sqlite("sqlite:{$this->live}");
+    $live->exec('create table other (a); insert into other values (1); drop table other');
+    unset($live);
+
+    $this->artisan('vector:build help')->assertSuccessful();
+    expect((new IndexFile($this->live))->buildInfo()->base)->toBe('none');
+    $this->artisan('vector:swap help')->assertSuccessful();
+});
+
+it('says what is wrong with an index definition', function (VectorIndex $index, string $problem) {
+    app()->instance($index::class, $index);
+    config(['lodestone.indexes' => ['help' => $index::class]]);
+    $this->artisan('vector:build help --swap')->expectsOutputToContain($problem)->assertFailed();
+    expect(is_file($this->live))->toBeFalse();
+})->with([
+    'a table that is not created' => fn () => [new class extends HelpIndex
+    {
+        public function sink(): Sink
+        {
+            return Mockery::mock(Sink::class);
+        }
+    }, 'needs a new [documents] table'],
+    'a table that nothing was stored in' => fn () => [new class extends HelpIndex
+    {
+        public string $table = 'wrong';
+
+        public function sink(): Sink
+        {
+            return DocumentsTable::make('right', $this->connection);
+        }
+    }, '[wrong] has no vector column'],
+]);
+
+it('accepts vectors that are alike, and vectors without a direction', function () {
+    $index = new class extends HelpIndex
+    {
+        public function embedder(): Embedder
+        {
+            $vectors = ['zero' => [0.0, 0.0], 'short' => [1.0, 2.0], 'long' => [2.0, 4.0], 'longer' => [3.0, 6.0]];
+
+            return CallbackEmbedder::make(static fn (array $texts) => array_map(static fn (string $text) => $vectors[$text], $texts), 'fixed', 2);
+        }
+    };
+    config(['lodestone.indexes' => ['help' => $index::class]]);
+    HelpIndex::$contents = array_combine($words = ['zero', 'short', 'long', 'longer'], $words);
+
+    $this->artisan('vector:build help --swap')->assertSuccessful();
+    expect(liveKeys())->toHaveCount(4);
+});
+
+it('throws a build away when a vector does not find itself', function () {
+    $this->artisan('vector:build help --swap')->assertSuccessful();
+    app()->instance(VectorColumns::class, new class extends VectorColumns
+    {
+        public function quantize(PDO $pdo, VectorColumn $column, string $type = 'INT8', string $maxMemory = '30MB'): int
+        {
+            $rows = parent::quantize($pdo, $column, $type, $maxMemory);
+
+            // Every row gets the vector of another one, which the quantized copy does not know about.
+            $pdo->exec('create temp table shuffled as select rowid as id, coalesce(lead(embedding) over (order by rowid), first_value(embedding) over (order by rowid)) as v from documents');
+            $pdo->exec('update documents set embedding = (select v from shuffled where id = documents.rowid)');
+
+            return $rows;
+        }
+    });
+    $this->artisan('vector:build help --swap')->expectsOutputToContain('did not find the vector')->assertFailed();
+    expect(files())->toBe(['vectors.sqlite', 'vectors.sqlite.lock'])->and(liveKeys())->toHaveCount(3);
+});
+
+it('does not split texts by default, and embeds with laravel/ai', function () {
+    app()->register(AiServiceProvider::class);
+    config(['lodestone.embedder' => ['provider' => 'ollama', 'model' => 'some-model', 'dimensions' => 4]]);
+    $index = new class extends VectorIndex
+    {
+        public function source(): Source
+        {
+            return CallbackSource::make(fn () => []);
+        }
+    };
+
+    expect($index->chunker())->toBeInstanceOf(NoChunker::class)->and($index->embedder()->model())->toBe('ollama:some-model');
 });
