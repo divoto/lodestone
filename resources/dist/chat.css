@@ -1,0 +1,78 @@
+/* Set the --lodestone-chat-* variables anywhere above the chat, or on it. None is set here, so yours always win. */
+.lodestone-chat {
+    --_accent: var(--lodestone-chat-accent, #2563eb);
+    --_on-accent: var(--lodestone-chat-on-accent, #fff);
+    --_background: var(--lodestone-chat-background, light-dark(#fff, #18181b));
+    --_surface: var(--lodestone-chat-surface, light-dark(#f4f4f5, #27272a));
+    --_text: var(--lodestone-chat-text, light-dark(#18181b, #f4f4f5));
+    --_muted: var(--lodestone-chat-muted, light-dark(#52525b, #a1a1aa));
+    --_border: var(--lodestone-chat-border, light-dark(#d4d4d8, #3f3f46));
+    --_radius: var(--lodestone-chat-radius, 12px);
+    box-sizing: border-box;
+    height: var(--lodestone-chat-height, 32rem);
+    color: var(--_text);
+    font: var(--lodestone-chat-font, inherit);
+    line-height: 1.5;
+}
+.lodestone-chat *, .lodestone-chat *::before, .lodestone-chat *::after { box-sizing: border-box; }
+.lodestone-chat__window {
+    display: flex; flex-direction: column; width: 100%; height: 100%; overflow: hidden;
+    background: var(--_background); border: 1px solid var(--_border); border-radius: var(--_radius);
+}
+.lodestone-chat__window[hidden] { display: none; }
+.lodestone-chat__header { padding: .75rem 1rem; font-weight: 600; border-bottom: 1px solid var(--_border); }
+.lodestone-chat__messages { flex: 1; min-height: 0; overflow-y: auto; padding: 1rem; overflow-wrap: anywhere; }
+.lodestone-chat__welcome > p { margin: 0 0 .75rem; color: var(--_muted); }
+.lodestone-chat__example {
+    display: block; width: 100%; margin: 0 0 .5rem; padding: .5rem .75rem; text-align: start; font: inherit; cursor: pointer;
+    color: inherit; background: var(--_surface); border: 1px solid var(--_border); border-radius: calc(var(--_radius) * .66);
+}
+.lodestone-chat__example:hover { border-color: var(--_accent); }
+.lodestone-chat__question {
+    width: fit-content; max-width: 85%; margin: 1rem 0 .75rem auto; padding: .5rem .75rem;
+    color: var(--_on-accent); background: var(--_accent); border-radius: var(--_radius);
+}
+.lodestone-chat__result { margin: 0 0 .75rem; padding: .75rem; background: var(--_surface); border-radius: var(--_radius); }
+.lodestone-chat__result-title { margin: 0 0 .25rem; font-size: 1em; font-weight: 600; }
+.lodestone-chat__result-text > :first-child { margin-top: 0; }
+.lodestone-chat__result-text > :last-child { margin-bottom: 0; }
+.lodestone-chat__result-text :is(h1, h2, h3, h4, h5, h6) { margin: .75rem 0 .25rem; font-size: 1em; }
+.lodestone-chat__result-text :is(p, ul, ol, pre, table) { margin: .5rem 0; }
+.lodestone-chat__result-text :is(ul, ol) { padding-inline-start: 1.25rem; }
+.lodestone-chat__result-text ul { list-style: disc; }
+.lodestone-chat__result-text ol { list-style: decimal; }
+.lodestone-chat__result-text :is(pre, table) { display: block; max-width: 100%; overflow-x: auto; }
+.lodestone-chat__result-text :is(th, td) { padding: .25rem .5rem; border: 1px solid var(--_border); }
+.lodestone-chat__result-link { display: inline-block; margin-top: .5rem; color: var(--_accent); }
+.lodestone-chat__notice, .lodestone-chat__wait { margin: 0; color: var(--_muted); }
+.lodestone-chat__form { display: flex; gap: .5rem; margin: 0; padding: .75rem; border-top: 1px solid var(--_border); }
+.lodestone-chat__input {
+    flex: 1; min-width: 0; padding: .5rem .75rem; font: inherit; color: inherit;
+    background: var(--_background); border: 1px solid var(--_border); border-radius: calc(var(--_radius) * .66);
+}
+.lodestone-chat__send {
+    padding: .5rem 1rem; font: inherit; font-weight: 600; cursor: pointer;
+    color: var(--_on-accent); background: var(--_accent); border: 0; border-radius: calc(var(--_radius) * .66);
+}
+.lodestone-chat__send:disabled { opacity: .5; cursor: default; }
+.lodestone-chat :is(button, input, a, [tabindex]):focus-visible { outline: 2px solid var(--_accent); outline-offset: 2px; }
+.lodestone-chat__messages:focus-visible { outline-offset: -2px !important; }
+
+.lodestone-chat--floating { position: fixed; bottom: var(--lodestone-chat-offset, 1.25rem); z-index: var(--lodestone-chat-z-index, 1000); height: auto; }
+.lodestone-chat--bottom-left { left: var(--lodestone-chat-offset, 1.25rem); }
+.lodestone-chat--bottom-right { right: var(--lodestone-chat-offset, 1.25rem); }
+.lodestone-chat--floating .lodestone-chat__window {
+    position: absolute; bottom: calc(100% + .75rem); width: min(var(--lodestone-chat-width, 24rem), calc(100vw - 2 * var(--lodestone-chat-offset, 1.25rem)));
+    height: min(var(--lodestone-chat-height, 32rem), calc(100dvh - 7rem)); box-shadow: 0 12px 40px rgb(0 0 0 / .25);
+}
+.lodestone-chat--bottom-left .lodestone-chat__window { left: 0; }
+.lodestone-chat--bottom-right .lodestone-chat__window { right: 0; }
+.lodestone-chat__toggle {
+    display: grid; place-items: center; width: 3.5rem; height: 3.5rem; padding: 0; cursor: pointer;
+    color: var(--_on-accent); background: var(--_accent); border: 0; border-radius: 50%; box-shadow: 0 4px 16px rgb(0 0 0 / .25);
+}
+.lodestone-chat__plus { position: relative; width: 1.25rem; height: 1.25rem; transition: rotate .2s; }
+.lodestone-chat__plus::before, .lodestone-chat__plus::after { content: ''; position: absolute; inset: calc(50% - 1.25px) 0 auto; height: 2.5px; background: currentColor; border-radius: 2px; }
+.lodestone-chat__plus::after { rotate: 90deg; }
+.lodestone-chat__toggle[aria-expanded=true] .lodestone-chat__plus { rotate: 45deg; }
+@media (prefers-reduced-motion: reduce) { .lodestone-chat__plus { transition: none; } }

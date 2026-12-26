@@ -1,0 +1,16 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+parameters:
+    level: 6
+    paths: [src, config]
+    configDirectories: [config]
+    ignoreErrors:
+        - identifier: function.notFound # from the optional codewithkyrian/transformers
+          path: src/Ingest/Embedders/TransformersEmbedder.php
+          reportUnmatched: false
+        - identifier: trait.unused # used by the application's models
+          path: src/Concerns/HasVectorSearch.php
+        - identifier: method.notFound # added by laravel/ai, which PHPStan only sees in some setups
+          message: '#Stringable::toEmbeddings#'
+          path: src/Query/VectorBuilder.php
+          reportUnmatched: false

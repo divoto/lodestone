@@ -1,0 +1,2 @@
+providers:
+  - Divoto\Lodestone\LodestoneServiceProvider
