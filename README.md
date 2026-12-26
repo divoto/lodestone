@@ -297,7 +297,7 @@ Then put it in any Blade file:
 {{-- In the page, where you want it --}}
 <x-lodestone::chat index="help" />
 
-{{-- A round + button at the bottom left that opens the chat --}}
+{{-- A round + button at the bottom right that opens the chat --}}
 <x-lodestone::chat index="help" floating />
 
 {{-- The same, as a directive --}}
@@ -307,7 +307,7 @@ Then put it in any Blade file:
 | Option | |
 | --- | --- |
 | `floating` | A button in a corner instead of the chat itself |
-| `position` | Of the button: `bottom-left` (default) or `bottom-right` |
+| `position` | Of the button: `bottom-right` (default) or `bottom-left` |
 | `title`, `welcome`, `placeholder` | Your own words |
 | `:examples="['How do I pay?']"` | Questions to start with |
 | `<x-slot:icon>` | Your own icon in the button |

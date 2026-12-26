@@ -10,19 +10,19 @@ use InvalidArgumentException;
 /** <x-lodestone::chat index="help" floating /> */
 class Chat extends Component
 {
-    public const POSITIONS = ['bottom-left', 'bottom-right'];
+    public const POSITIONS = ['bottom-right', 'bottom-left'];
 
     /**
      * @param  string  $index  One of chat.indexes in config/lodestone.php.
      * @param  bool  $floating  A round button in a corner that opens the chat, instead of the chat itself.
-     * @param  string  $position  Of the button: bottom-left or bottom-right.
+     * @param  string  $position  Of the button: bottom-right or bottom-left.
      * @param  list<string>  $examples  Questions to start with.
      */
     public function __construct(
         ChatSearch $search,
         public string $index,
         public bool $floating = false,
-        public string $position = 'bottom-left',
+        public string $position = 'bottom-right',
         public ?string $title = null,
         public ?string $welcome = null,
         public ?string $placeholder = null,

@@ -226,14 +226,14 @@ it('shows the chat in place, or behind a button', function () {
         ->not->toContain('style="'); // strict content security policies forbid it
 
     $floating = Blade::render('<x-lodestone::chat index="shop" floating title="Help" />');
-    expect($floating)->toContain('lodestone-chat--bottom-left')->toContain('lodestone-chat__plus')->toContain('role="dialog" hidden')->toContain('>Help</div>');
+    expect($floating)->toContain('lodestone-chat--bottom-right')->toContain('lodestone-chat__plus')->toContain('role="dialog" hidden')->toContain('>Help</div>');
 });
 
 it('takes your own icon, welcome, position and place', function () {
     useChat();
-    $html = Blade::render('<x-lodestone::chat index="shop" floating position="bottom-right"><x-slot:icon><i>?</i></x-slot:icon><b>Hello</b></x-lodestone::chat>');
+    $html = Blade::render('<x-lodestone::chat index="shop" floating position="bottom-left"><x-slot:icon><i>?</i></x-slot:icon><b>Hello</b></x-lodestone::chat>');
 
-    expect($html)->toContain('lodestone-chat--bottom-right')->toContain('<i>?</i>')->toContain('<b>Hello</b>')->not->toContain('__plus');
+    expect($html)->toContain('lodestone-chat--bottom-left')->toContain('<i>?</i>')->toContain('<b>Hello</b>')->not->toContain('__plus');
     Blade::render('<x-lodestone::chat index="shop" floating position="top" />');
 })->throws(Exception::class, 'cannot be placed at [top]');
 
