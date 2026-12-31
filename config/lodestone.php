@@ -14,10 +14,12 @@ return [
     // Defaults for new vector columns.
     'defaults' => ['type' => 'FLOAT32', 'distance' => 'COSINE'],
 
-    // The laravel/ai model for ingesting and for searching by text. Both must use the same one.
-    // Null = laravel/ai's own default.
+    // The model for ingesting and for searching by text. Both must use the same one.
+    // 'laravel-ai' asks a provider. 'transformers' runs the model inside PHP, without a server or internet.
+    // Null = the default of that driver.
     'embedder' => [
-        'provider' => env('LODESTONE_EMBEDDER_PROVIDER'), // 'ollama', 'openai', ...
+        'driver' => env('LODESTONE_EMBEDDER_DRIVER', 'laravel-ai'),
+        'provider' => env('LODESTONE_EMBEDDER_PROVIDER'), // For laravel-ai: 'ollama', 'openai', ...
         'model' => env('LODESTONE_EMBEDDER_MODEL'),
         'dimensions' => null,
     ],

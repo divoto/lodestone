@@ -13,7 +13,7 @@ These packages are optional:
 | Package | For |
 | --- | --- |
 | `laravel/ai` | Embedding through Ollama, OpenAI and others, and searching by text |
-| `codewithkyrian/transformers` | Embedding inside PHP |
+| `codewithkyrian/transformers` | Embedding [inside PHP](offline.md), without a server or internet |
 | `smalot/pdfparser` | Reading PDF files |
 
 ## Install

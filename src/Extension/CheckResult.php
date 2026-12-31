@@ -9,5 +9,6 @@ final readonly class CheckResult
         public bool $passed,
         public string $detail = '',
         public string $fix = '',
+        public bool $warning = false, // Passed, but the user should look at it.
     ) {}
 }

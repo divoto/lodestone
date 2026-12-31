@@ -1,5 +1,6 @@
 <?php
 
+use Codewithkyrian\Transformers\Transformers;
 use Divoto\Lodestone\Casts\AsVector;
 use Divoto\Lodestone\Ingest\Record;
 use Divoto\Lodestone\Ingest\Sinks\EloquentModel;
@@ -93,6 +94,25 @@ it('has the doctor compare the index with its embedder', function () {
 
     HelpIndex::$model = 'test:other';
     $this->artisan('vector:doctor')->expectsOutputToContain('made by test:length, but it is now set to test:other')->assertFailed();
+    DB::purge('vectors');
+    unlink($file);
+});
+
+it('has the doctor check what a model inside PHP needs', function () {
+    class_exists(Transformers::class) ?: require __DIR__.'/../Fixtures/transformers.php';
+    touch($file = tempnam(sys_get_temp_dir(), 'lodestone'));
+    config(['database.connections.vectors.database' => $file]);
+    $this->artisan('vector:doctor')->doesntExpectOutputToContain('FFI')->assertSuccessful();
+
+    config(['lodestone.embedder.driver' => 'transformers']);
+    $doctor = $this->artisan('vector:doctor')
+        ->expectsOutputToContain('PASS Transformers package: installed')
+        ->expectsOutputToContain('WARN FFI for web pages')
+        ->expectsOutputToContain('ffi.enable=true');
+    extension_loaded('ffi')
+        ? $doctor->expectsOutputToContain('PASS FFI on the command line')->assertSuccessful()
+        : $doctor->expectsOutputToContain('FAIL FFI on the command line')->assertFailed();
+    unset($doctor); // it runs now, while the file is there
     DB::purge('vectors');
     unlink($file);
 });

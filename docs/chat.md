@@ -136,7 +136,7 @@ public function embedQuestion(string $question): array
 }
 ```
 
-Then the documents need their own prefix, `search_document: ` for `nomic-embed-text`, which you add in an [embedder of your own](indexes.md#embedding).
+Then the documents need their own prefix, `search_document: ` for `nomic-embed-text`, which you add in an embedder of your own. [Here is one](offline.md#models-that-want-a-prefix).
 
 ### Weak matches
 

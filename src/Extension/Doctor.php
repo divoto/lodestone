@@ -3,6 +3,7 @@
 namespace Divoto\Lodestone\Extension;
 
 use Closure;
+use Codewithkyrian\Transformers\Transformers;
 use Divoto\Lodestone\Connection\ExtensionLocator;
 use Divoto\Lodestone\Connection\VectorConnections;
 use Divoto\Lodestone\Connection\VectorSqliteConnection;
@@ -11,8 +12,10 @@ use Divoto\Lodestone\Exceptions\ExtensionException;
 use Divoto\Lodestone\Index\IndexRegistry;
 use Divoto\Lodestone\Ingest\Contracts\Embedder;
 use Divoto\Lodestone\Ingest\Embedders\LaravelAiEmbedder;
+use Divoto\Lodestone\Ingest\Embedders\TransformersEmbedder;
 use Divoto\Lodestone\Registry\VectorColumn;
 use Divoto\Lodestone\Registry\VectorColumns;
+use FFI;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Database\DatabaseManager;
 use PDO;
@@ -61,7 +64,39 @@ class Doctor
             }
         }
 
-        return [...$results, ...($connection === null ? $this->checkIndexes() : [])];
+        return [...$results, ...($connection === null ? [...$this->checkTransformers(), ...$this->checkIndexes()] : [])];
+    }
+
+    /**
+     * Only when a model runs inside PHP.
+     *
+     * @return list<CheckResult>
+     */
+    private function checkTransformers(): array
+    {
+        $embedders = [
+            fn () => app(Embedder::class),
+            ...array_map(fn (string $name) => fn () => $this->indexes->get($name)->embedder(), array_keys($this->indexes->all())),
+        ];
+
+        // One that cannot be made is not ours to report. The index checks do that.
+        if (! array_any($embedders, fn (Closure $embedder) => rescue($embedder, report: false) instanceof TransformersEmbedder)) {
+            return [];
+        }
+
+        $ffi = $this->check('FFI on the command line', function () {
+            extension_loaded('ffi') || throw new ExtensionException('The extension is not loaded.');
+            FFI::cdef('int abs(int);');
+
+            return 'yes';
+        }, 'Install the ffi extension for this PHP version, and do not set ffi.enable to false.');
+
+        return [
+            $this->check('Transformers package', fn () => class_exists(Transformers::class)
+                ? 'installed' : throw new ExtensionException('It is not installed.'), 'Run: composer require codewithkyrian/transformers'),
+            $ffi,
+            new CheckResult('FFI for web pages', true, 'This command cannot see the settings of web PHP, which blocks FFI by default.', 'Make sure that ffi.enable=true is in the php.ini of PHP-FPM or your web server, and restart it.', warning: true),
+        ];
     }
 
     /** @return list<array{string, Closure(): string, string}> */
@@ -149,12 +184,16 @@ class Doctor
                 }
             }
 
-            if ($embedder instanceof LaravelAiEmbedder && ($search = app(Embedder::class)->model()) !== $embedder->model()) {
+            // The other embedders are for code that makes its own query vectors.
+            $searchesByText = $embedder instanceof LaravelAiEmbedder
+                || ($embedder instanceof TransformersEmbedder && $this->config->get('lodestone.embedder.driver') === 'transformers');
+
+            if ($searchesByText && ($search = app(Embedder::class)->model()) !== $embedder->model()) {
                 throw new ExtensionException("It uses {$embedder->model()}, but text searches use {$search}.");
             }
 
             return $stored === [] ? 'not ingested yet' : $embedder->model();
-        }, 'Run vector:ingest again to re-embed, or set LODESTONE_EMBEDDER_PROVIDER and LODESTONE_EMBEDDER_MODEL to the model of the index.'), array_keys($this->indexes->all()));
+        }, 'Run vector:ingest again to re-embed, or set the embedder in config/lodestone.php to the model of the index.'), array_keys($this->indexes->all()));
     }
 
     /** @param  Closure(): string  $check */

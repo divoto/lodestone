@@ -16,12 +16,18 @@ class DoctorCommand extends Command
         $failed = false;
 
         foreach ($doctor->run($this->option('connection') ?: null) as $result) {
-            $this->line(($result->passed ? '<info>PASS</info> ' : '<error>FAIL</error> ')."{$result->check}: {$result->detail}");
+            $status = match (true) {
+                ! $result->passed => '<error>FAIL</error>',
+                $result->warning => '<comment>WARN</comment>',
+                default => '<info>PASS</info>',
+            };
+            $this->line("{$status} {$result->check}: {$result->detail}");
 
-            if (! $result->passed) {
-                $failed = true;
+            if (! $result->passed || $result->warning) {
                 $this->line("     Fix: {$result->fix}");
             }
+
+            $failed = $failed || ! $result->passed;
         }
 
         return $failed ? self::FAILURE : self::SUCCESS;
