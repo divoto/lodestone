@@ -14,7 +14,7 @@ Document::query()
 - **Fast:** about 7 ms for the 10 nearest of 100,000 rows. See the [benchmarks](#benchmarks).
 - **Matches pgvector:** the test suite runs the same queries on both. Exact search gives the same results, and the faster default finds at least 9 of the same top 10.
 - **Any source:** files, databases, CSV, JSON, web APIs or your own code. Only new and changed text is embedded.
-- **Runs offline** with Ollama, or inside PHP with no server at all.
+- **Runs offline** with Ollama, or [inside PHP](docs/offline.md) with no other server at all.
 
 ## Is it for you?
 
@@ -158,6 +158,12 @@ return new MultiSource([
 ]);
 ```
 
+**Run completely offline, without Ollama.** The model runs inside PHP, and no question or text leaves the machine. [More](docs/offline.md)
+
+```ini
+LODESTONE_EMBEDDER_DRIVER=transformers
+```
+
 **Put a chat on your site.** It shows the closest pieces of an index, in the page or behind a button. It is off until you list an index for it. [More](docs/chat.md)
 
 ```blade
@@ -172,6 +178,7 @@ return new MultiSource([
 - [Searching](docs/searching.md)
 - [Keeping an index up to date](docs/updating.md)
 - [The chat](docs/chat.md)
+- [Completely offline](docs/offline.md)
 - [Commands](docs/commands.md)
 - [Problems and answers](docs/troubleshooting.md)
 

@@ -26,10 +26,26 @@ namespace Codewithkyrian\Transformers {
 namespace Codewithkyrian\Transformers\Pipelines {
     use Codewithkyrian\Transformers\Transformers;
 
+    /** The real one frees native memory when it is destroyed, so a second destruction crashes PHP. */
+    class LoadedModel
+    {
+        public static int $destroyed = 0;
+
+        public function __invoke(array $texts, string $pooling): array
+        {
+            return array_map(fn (string $text) => [strlen($text), 1.0, 0.0], $texts);
+        }
+
+        public function __destruct()
+        {
+            self::$destroyed++;
+        }
+    }
+
     function pipeline(string $task, ?string $model = null): callable
     {
         Transformers::$calls[] = [$task, $model];
 
-        return fn (array $texts, string $pooling) => array_map(fn (string $text) => [strlen($text), 1.0, 0.0], $texts);
+        return new LoadedModel;
     }
 }

@@ -15,7 +15,8 @@ Run `php artisan vector:doctor` first. It finds most problems and says how to fi
 | `The live file is being written to, or is open in WAL mode` | Stop those processes, or give them a read-only connection, and swap again. |
 | `Another build or swap ... is running` | Wait for it. The lock ends with the process, so it cannot get stuck. |
 | `The source returned nothing` | Check the folder, disk or query in `source()`. The index was left as it was. |
-| `Searching by text needs the laravel/ai package` | Install it, or pass a vector. |
+| `Searching by text needs the laravel/ai package` | Install it, set `embedder.driver` to `transformers` to [work without it](offline.md), or pass a vector. |
+| `PHP may not use FFI here` | Web PHP blocks FFI by default, even when the command line works. [Allow it](offline.md#allow-ffi-for-web-pages). |
 | `The chat may not search [...]` | Add the index to `chat.indexes` in `config/lodestone.php`. |
 | Results are poor | Split long pages with a chunker. Some models, such as `nomic-embed-text`, want to be told whether a text is a question or a document: see [the chat](chat.md#models-that-treat-questions-differently). |
 | Searches are slow | `vector:status` says whether the index is quantized. Use a limit, and few other filters. |

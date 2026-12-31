@@ -155,13 +155,11 @@ Sizes are in characters.
 | Embedder | |
 | --- | --- |
 | `LaravelAiEmbedder::make('openai', 'text-embedding-3-small', dimensions: null, timeout: 60)` | Any provider that [laravel/ai](https://laravel.com/docs/ai-sdk) supports, including a local Ollama. The default, with the model in your `.env`. |
-| `TransformersEmbedder::make('Xenova/all-MiniLM-L6-v2', dimensions: null, cacheDirectory: null)` | Runs the model inside PHP. Needs `codewithkyrian/transformers`. The model is downloaded on first use. |
+| `TransformersEmbedder::make('Xenova/all-MiniLM-L6-v2', dimensions: null, cacheDirectory: null)` | Runs the model [inside PHP](offline.md). Needs `codewithkyrian/transformers`. The model is downloaded on first use. |
 | `PrecomputedEmbedder::make('my-model', 768)` | Your records bring their own vectors |
 | `CallbackEmbedder::make(fn (array $texts) => $vectors, 'my-model', 768)` | Your own code |
 
-> `TransformersEmbedder` is experimental. Its tests use a stand-in for the package it needs.
-
-Searching by text uses the model in your `.env`. If the index uses another one, pass a vector to your searches instead.
+Searching by text uses the model in your config. If the index uses another one, pass a vector to your searches instead.
 
 Changing the model embeds everything again on the next build.
 

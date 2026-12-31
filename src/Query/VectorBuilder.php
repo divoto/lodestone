@@ -2,6 +2,7 @@
 
 namespace Divoto\Lodestone\Query;
 
+use Divoto\Lodestone\Ingest\Contracts\Embedder;
 use Divoto\Lodestone\Support\PackedVector;
 use Illuminate\Contracts\Database\Query\Expression as ExpressionContract;
 use Illuminate\Contracts\Support\Arrayable;
@@ -96,9 +97,13 @@ class VectorBuilder extends Builder
      */
     private function embed($vector): PackedVector|Arrayable|array
     {
+        if (is_string($vector) && (config('lodestone.embedder.driver') ?? 'laravel-ai') !== 'laravel-ai') {
+            return app(Embedder::class)->embed([$vector])[0];
+        }
+
         if (is_string($vector)) {
             if (! Stringable::hasMacro('toEmbeddings') && ! method_exists(Stringable::class, 'toEmbeddings')) {
-                throw new LogicException('Searching by text needs the laravel/ai package. Install it, or pass the embedding as an array.');
+                throw new LogicException('Searching by text needs the laravel/ai package. Install it, set the embedder driver to transformers, or pass the embedding as an array.');
             }
 
             $vector = (new Stringable($vector))->toEmbeddings(

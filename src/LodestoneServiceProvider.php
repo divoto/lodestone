@@ -15,11 +15,13 @@ use Divoto\Lodestone\Console\StatusCommand;
 use Divoto\Lodestone\Console\SwapCommand;
 use Divoto\Lodestone\Ingest\Contracts\Embedder;
 use Divoto\Lodestone\Ingest\Embedders\LaravelAiEmbedder;
+use Divoto\Lodestone\Ingest\Embedders\TransformersEmbedder;
 use Divoto\Lodestone\View\Chat;
 use Illuminate\Database\Connection;
 use Illuminate\Database\SQLiteConnection;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
+use InvalidArgumentException;
 
 class LodestoneServiceProvider extends ServiceProvider
 {
@@ -35,11 +37,19 @@ class LodestoneServiceProvider extends ServiceProvider
         $this->app->bind('db.connector.sqlite', VectorSqliteConnector::class);
         $this->registerConnectionResolver();
 
-        $this->app->bind(Embedder::class, fn () => LaravelAiEmbedder::make(
-            config('lodestone.embedder.provider'),
-            config('lodestone.embedder.model'),
-            config('lodestone.embedder.dimensions'),
-        ));
+        // An older published config file has no driver.
+        $this->app->bind(Embedder::class, fn () => match ($driver = config('lodestone.embedder.driver') ?? 'laravel-ai') {
+            'laravel-ai' => LaravelAiEmbedder::make(
+                config('lodestone.embedder.provider'),
+                config('lodestone.embedder.model'),
+                config('lodestone.embedder.dimensions'),
+            ),
+            'transformers' => TransformersEmbedder::make(
+                config('lodestone.embedder.model') ?? TransformersEmbedder::DEFAULT_MODEL,
+                config('lodestone.embedder.dimensions'),
+            ),
+            default => throw new InvalidArgumentException("The embedder driver [{$driver}] does not exist. Use 'laravel-ai' or 'transformers'."),
+        });
     }
 
     public function boot(): void
