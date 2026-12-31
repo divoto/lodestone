@@ -1,6 +1,6 @@
 # Searching
 
-These are Laravel's own methods, on models and on the query builder. Pass a text, or a vector as an array. Texts need `laravel/ai`.
+These are Laravel's own methods, on models and on the query builder. Pass a text, or a vector as an array. Texts need `laravel/ai`, or a model that runs [inside PHP](offline.md).
 
 ```php
 Document::query()
@@ -26,6 +26,19 @@ DB::connection('vectors')->table('documents')
 | `selectVectorDistance($column, $vector, $as = null)` | Adds the distance as a column. By default it is called `embedding_distance`. |
 
 Distance is cosine distance: 0 is the same, and similarity is 1 minus the distance. What counts as similar differs by model, so try a few values.
+
+### When a search finds nothing
+
+`whereVectorSimilarTo()` hides everything below a similarity of 0.6 unless you say otherwise. Many models score good matches lower than that. With `all-MiniLM-L6-v2`, "How do I get my money back?" and a section about refunds score about 0.5.
+
+To see what your model gives, search without a limit on similarity and look at the distances:
+
+```php
+Document::similarTo('How do I get my money back?', limit: 5)->get()
+    ->map(fn (Document $document) => [$document->source_key, 1 - $document->distance]);
+```
+
+Then pass a `minSimilarity` between the good matches and the bad ones.
 
 ## Models
 

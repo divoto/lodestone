@@ -122,5 +122,6 @@ Allow FFI for web pages, run `php artisan vector:doctor`, and ask a question in 
 - **`--concurrency=4` can build about twice as fast,** if there is memory for it. With `nomic-embed-text-v1.5` each process needed 1 to 2 GB, and together they keep the processor busy.
 - **Under PHP-FPM each question loads the model again.** Workers that keep running, such as Octane, load it once.
 - **Set `embedder.dimensions`** to save parallel builds from loading the model once more just to find its size: 768 for `nomic-embed-text-v1.5`, 384 for `all-MiniLM-L6-v2`.
+- **Set `minSimilarity` when you use `whereVectorSimilarTo()`.** Its default of 0.6 hides good matches of small models such as `all-MiniLM-L6-v2`. Try 0.35 first. [More](searching.md#when-a-search-finds-nothing)
 - **Check `chat.min_similarity` again** after changing the model.
 - **"Search is not available" in the chat** usually means that FFI is blocked, or that the model or the index file is missing. The log has the reason.

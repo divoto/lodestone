@@ -18,6 +18,7 @@ Run `php artisan vector:doctor` first. It finds most problems and says how to fi
 | `Searching by text needs the laravel/ai package` | Install it, set `embedder.driver` to `transformers` to [work without it](offline.md), or pass a vector. |
 | `PHP may not use FFI here` | Web PHP blocks FFI by default, even when the command line works. [Allow it](offline.md#allow-ffi-for-web-pages). |
 | `The chat may not search [...]` | Add the index to `chat.indexes` in `config/lodestone.php`. |
+| A search finds nothing | `whereVectorSimilarTo()` hides matches below 0.6. [Pass a lower `minSimilarity`](searching.md#when-a-search-finds-nothing). |
 | Results are poor | Split long pages with a chunker. Some models, such as `nomic-embed-text`, want to be told whether a text is a question or a document: see [the chat](chat.md#models-that-treat-questions-differently). |
 | Searches are slow | `vector:status` says whether the index is quantized. Use a limit, and few other filters. |
 

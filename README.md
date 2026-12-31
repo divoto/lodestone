@@ -6,10 +6,12 @@ Laravel 13 can search by meaning with `whereVectorSimilarTo()`, but only on data
 
 ```php
 Document::query()
-    ->whereVectorSimilarTo('embedding', 'How do I get my money back?')
+    ->whereVectorSimilarTo('embedding', 'How do I get my money back?', minSimilarity: 0.35)
     ->limit(5)
     ->get();
 ```
+
+Without `minSimilarity`, Laravel hides everything below 0.6. That is too strict for many models, so [try a few values](docs/searching.md#when-a-search-finds-nothing).
 
 - **Fast:** about 7 ms for the 10 nearest of 100,000 rows. See the [benchmarks](#benchmarks).
 - **Matches pgvector:** the test suite runs the same queries on both. Exact search gives the same results, and the faster default finds at least 9 of the same top 10.
