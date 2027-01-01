@@ -9,6 +9,12 @@
         "issues": "https://github.com/divoto/lodestone/issues",
         "docs": "https://github.com/divoto/lodestone/tree/main/docs"
     },
+    "funding": [
+        {
+            "type": "buymeacoffee",
+            "url": "https://buymeacoffee.com/divoton"
+        }
+    ],
     "require": {
         "php": "^8.4",
         "ext-pdo_sqlite": "*",

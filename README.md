@@ -213,6 +213,10 @@ composer test
 
 Set `LODESTONE_EXTENSION_PATH` to a sqlite-vector binary, and `LODESTONE_PGVECTOR_URL` to a Postgres with pgvector, to run everything. Tests that need them are skipped otherwise.
 
+## Support Lodestone
+
+Lodestone is free and open source. If it is useful to you, you can [buy me a coffee](https://buymeacoffee.com/divoton).
+
 ## Credits
 
 The search engine is [sqlite-vector](https://github.com/sqliteai/sqlite-vector) by [SQLite Cloud](https://sqlitecloud.io). Lodestone downloads its official binary, which has its own [licence](https://github.com/sqliteai/sqlite-vector/blob/main/LICENSE.md) (Apache 2.0). Lodestone is not made or endorsed by SQLite Cloud.
